@@ -8,6 +8,14 @@ from datetime import date, timedelta
 from math import ceil
 
 
+def monday_dates(start, end):
+    """Contribution Mondays in the earnings period, inclusive."""
+    if not start or not end or end < start:
+        return []
+    first = start + timedelta(days=(7 - start.weekday()) % 7)
+    return [first + timedelta(weeks=index) for index in range(max(0, (end - first).days // 7 + 1))]
+
+
 def mondays_between(start, end):
     if end < start:
         return 0
@@ -30,14 +38,16 @@ def projection_periods(frequency, start, end, has_history):
 
 def projected_paye(*, taxable, one_off, weekly_nis, frequency, start, end,
                    previous_taxable=0.0, previous_nis=0.0, previous_paye=0.0,
-                   previous_periods=0, current_nis=None, current_weeks=None,
+                   previous_periods=0, current_nis=None, current_weeks=None, future_nis=None,
                    personal_allowance=90000.0,
                    pension=0.0, other_deductions=0.0, credits=0.0,
                    allow_resident_reliefs=True):
     periods, weeks = projection_periods(frequency, start, end, bool(previous_periods))
     periods = max(1.0, periods)
     annual_gross = previous_taxable + taxable + (taxable - one_off) * (periods - 1)
-    if current_nis is None:
+    if future_nis is not None and current_nis is not None:
+        annual_nis = previous_nis + max(0.0, current_nis) + max(0.0, future_nis)
+    elif current_nis is None:
         annual_nis = previous_nis + max(0.0, weekly_nis) * weeks
     else:
         # The current payment may include a bonus at a higher NIS class.

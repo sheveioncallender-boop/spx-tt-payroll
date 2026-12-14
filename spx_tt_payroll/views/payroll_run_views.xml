@@ -432,12 +432,15 @@
                                     <field name="pay_item_id" domain="[('category', '=', 'earning'), ('code', 'not in', ['BASIC', 'REGULAR_HOURS', 'OT150', 'OT200', 'PUBLIC_HOLIDAY']), '|', ('company_id', '=', False), ('company_id', '=', company_id)]"/>
                                     <field name="description"/>
                                     <field name="currency_id" column_invisible="True"/>
-                                    <field name="rate" optional="show"/>
-                                    <field name="quantity" optional="show"/>
-                                    <field name="percentage" optional="hide"/>
-                                    <field name="manual_amount" optional="show"/>
+                                    <field name="calculation_method" readonly="1" optional="show"/>
+                                    <field name="rate" optional="show" invisible="calculation_method not in ['fixed', 'hours']"/>
+                                    <field name="quantity" optional="show" invisible="calculation_method == 'manual'"/>
+                                    <field name="percentage" optional="show" invisible="calculation_method != 'percentage'"/>
+                                    <field name="base_amount" optional="show" invisible="calculation_method != 'percentage'"/>
+                                    <field name="factor" optional="hide" invisible="calculation_method == 'manual'"/>
+                                    <field name="manual_amount" string="Amount" optional="show" invisible="calculation_method != 'manual'"/>
                                     <field name="amount" widget="monetary" readonly="1" sum="Total Additions"/>
-                                    <field name="one_off" optional="hide"/>
+                                    <field name="one_off" optional="show"/>
                                     <field name="exclude_from_paye" string="Exclude from PAYE" optional="show"/>
                                     <field name="source" optional="hide"/>
                                     <field name="note" optional="hide"/>

@@ -30,6 +30,27 @@ OFFICIAL_2026 = [
 ]
 
 
+# Independent transcription of NIBTT's 4 January 2027 PDF, page 1.
+OFFICIAL_2027 = [
+    ('I', 200, 867, 17.30, 34.60, 2.60),
+    ('II', 340, 1473, 25.30, 50.60, 3.80),
+    ('III', 450, 1950, 33.90, 67.80, 5.09),
+    ('IV', 610, 2643, 43.80, 87.60, 6.58),
+    ('V', 760, 3293, 54.10, 108.20, 8.12),
+    ('VI', 930, 4030, 65.60, 131.20, 9.85),
+    ('VII', 1120, 4853, 77.40, 154.80, 11.61),
+    ('VIII', 1300, 5633, 89.30, 178.60, 13.40),
+    ('IX', 1490, 6457, 102.40, 204.80, 15.36),
+    ('X', 1710, 7410, 115.80, 231.60, 17.37),
+    ('XI', 1910, 8277, 129.60, 259.20, 19.45),
+    ('XII', 2140, 9273, 144.60, 289.20, 21.69),
+    ('XIII', 2380, 10313, 160.30, 320.60, 24.05),
+    ('XIV', 2630, 11397, 177.60, 355.20, 26.65),
+    ('XV', 2920, 12653, 193.90, 387.80, 29.09),
+    ('XVI', 3138, 13600, 200.80, 401.60, 30.13),
+]
+
+
 @tagged('post_install', '-at_install')
 class TestStatutoryValidation(TransactionCase):
     @classmethod
@@ -316,3 +337,104 @@ class TestStatutoryValidation(TransactionCase):
         run, line, _ = self.make_pay()
         run.payment_date = '2027-01-03'
         self.assertIn('cross_year_payroll', {i['code'] for i in line._get_attention_items()})
+
+
+    def test_2027_all_nis_boundaries_four_frequencies(self):
+        for frequency, column, multiplier, start, end in [
+            ('monthly', 2, 1, '2027-01-01', '2027-01-31'),
+            ('semi_monthly', 2, .5, '2027-01-01', '2027-01-15'),
+            ('weekly', 1, 1, '2027-01-04', '2027-01-10'),
+            ('fortnightly', 1, 2, '2027-01-04', '2027-01-17'),
+        ]:
+            _, line, _ = self.make_pay(frequency=frequency, start=start, end=end)
+            for index, row in enumerate(OFFICIAL_2027):
+                upper = OFFICIAL_2027[index+1][column] - .01 if index < 15 else 1000000
+                for base in [row[column], upper]:
+                    with self.subTest(frequency=frequency, band=row[0], base=base):
+                        actual = line._find_nis_class(base * multiplier)
+                        self.assertEqual(actual['name'], row[0])
+                        self.assertEqual(actual['employee_weekly'], row[3])
+                        self.assertEqual(actual['employer_weekly'], row[4])
+                        self.assertEqual(actual['class_z_weekly'], row[5])
+            self.assertFalse(line._find_nis_class((OFFICIAL_2027[0][column] - .01) * multiplier))
+
+    def test_2027_actual_deductions_all_classes_four_and_five_mondays(self):
+        for start, end, weeks in [('2027-01-01', '2027-01-31', 4), ('2027-03-01', '2027-03-31', 5)]:
+            _, line, earning = self.make_pay(start=start, end=end)
+            for row in OFFICIAL_2027:
+                with self.subTest(month=start, band=row[0]):
+                    earning.manual_amount = row[2]
+                    self.assertAlmostEqual(line.employee_nis_amount, row[3]*weeks, places=2)
+                    self.assertAlmostEqual(line.employer_nis_amount, row[4]*weeks, places=2)
+            self.assertIn('unsupported_statutory_year', {i['code'] for i in line._get_attention_items()})
+            self.assertNotIn('unsupported_nis_date', {i['code'] for i in line._get_attention_items()})
+            with self.assertRaises(UserError):
+                line.action_mark_reviewed()
+
+    def test_2027_class_z_actual_all_classes(self):
+        self.employee.birthday = '1960-01-01'
+        _, line, earning = self.make_pay(start='2027-01-01', end='2027-01-31')
+        for row in OFFICIAL_2027:
+            with self.subTest(band=row[0]):
+                earning.manual_amount = row[2]
+                self.assertEqual(line.employee_nis_amount, 0)
+                self.assertAlmostEqual(line.employer_nis_amount, row[5]*4, places=2)
+
+    def test_mixed_rate_period_uses_each_contribution_monday(self):
+        run, line, _ = self.make_pay(4000, 'fortnightly', '2026-12-28', '2027-01-10')
+        self.assertAlmostEqual(line.employee_nis_amount, 109.40 + 129.60, places=2)
+        self.assertAlmostEqual(line.employer_nis_amount, 218.80 + 259.20, places=2)
+        note = line.item_line_ids.filtered(lambda i: i.statutory_code == 'employee_nis').note
+        for text in ['2026-12-28', '2027-01-04', '109.40', '129.60']:
+            self.assertIn(text, note)
+        self.assertIn('cross_year_payroll', {i['code'] for i in line._get_attention_items()})
+        with self.assertRaises(UserError):
+            run.action_approve()
+
+    def test_mixed_rate_class_z(self):
+        self.employee.birthday = '1960-01-01'
+        _, line, _ = self.make_pay(4000, 'fortnightly', '2026-12-28', '2027-01-10')
+        self.assertEqual(line.employee_nis_amount, 0)
+        self.assertAlmostEqual(line.employer_nis_amount, 16.42 + 19.45, places=2)
+
+    def test_payment_date_does_not_select_contribution_table(self):
+        run, line, _ = self.make_pay(2000, 'weekly', '2026-12-28', '2027-01-03')
+        for payment in ['2027-01-03', '2027-01-04', '2027-01-15']:
+            with self.subTest(payment=payment):
+                run.payment_date = payment
+                self.assertAlmostEqual(line.employee_nis_amount, 109.40, places=2)
+                self.assertAlmostEqual(line.employer_nis_amount, 218.80, places=2)
+        run, line, _ = self.make_pay(2000, 'weekly', '2025-12-29', '2026-01-04')
+        run.payment_date = '2026-01-05'
+        self.assertEqual(line.employee_nis_amount, 0)
+        codes = {i['code'] for i in line._get_attention_items()}
+        self.assertIn('unsupported_nis_date', codes)
+        self.assertNotIn('nis_below_class_one', codes)
+
+    def test_missing_table_cannot_create_partial_nis_total(self):
+        _, line, _ = self.make_pay(4000, 'fortnightly', '2025-12-29', '2026-01-11')
+        self.assertEqual(line.employee_nis_amount, 0)
+        self.assertEqual(line.employer_nis_amount, 0)
+        self.assertIn('unsupported_nis_date', {i['code'] for i in line._get_attention_items()})
+
+    def test_no_monday_requires_partial_week_review(self):
+        _, line, _ = self.make_pay(2000, 'weekly', '2026-01-06', '2026-01-09')
+        self.assertEqual(line.employee_nis_amount, 0)
+        self.assertIn('nis_partial_week', {i['code'] for i in line._get_attention_items()})
+        with self.assertRaises(UserError):
+            line.action_mark_reviewed()
+
+    def test_2028_does_not_silently_reuse_2027_table(self):
+        _, line, _ = self.make_pay(start='2028-01-01', end='2028-01-31')
+        self.assertEqual(line.employee_nis_amount, 0)
+        codes = {i['code'] for i in line._get_attention_items()}
+        self.assertIn('unsupported_nis_date', codes)
+        self.assertIn('unsupported_statutory_year', codes)
+
+    def test_dated_future_nis_relief_in_2027_draft(self):
+        _, line, _ = self.make_pay(start='2027-01-01', end='2027-01-31')
+        # Calculation-only fixture, not approval of 2027 PAYE policy.
+        # 52 Mondays x 144.60; four current and 48 future contributions.
+        expected = (114000 - 90000 - (52 * 144.60 * .7)) * .25 / 12
+        self.assertAlmostEqual(line.employee_nis_amount, 578.40, places=2)
+        self.assertAlmostEqual(line.paye_amount, line.currency_id.round(expected), places=2)

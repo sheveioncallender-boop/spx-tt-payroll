@@ -130,5 +130,29 @@ class StatutoryProjectionValidation(unittest.TestCase):
                                 previous_nis=5856,previous_paye=4482.28,previous_periods=11)
         self.assertAlmostEqual(result['amount'],1624.27,places=2)
 
+class DatedContributionTests(unittest.TestCase):
+    def test_contribution_mondays_cross_rate_boundary(self):
+        self.assertEqual(math_rules.monday_dates(date(2026,12,28), date(2027,1,10)),
+                         [date(2026,12,28), date(2027,1,4)])
+
+    def test_no_monday_is_not_invented(self):
+        self.assertEqual(math_rules.monday_dates(date(2026,1,6), date(2026,1,9)), [])
+        self.assertEqual(math_rules.monday_dates(date(2026,1,9), date(2026,1,6)), [])
+        self.assertEqual(math_rules.monday_dates(None, None), [])
+
+    def test_explicit_future_relief_does_not_repeat_old_weekly_rate(self):
+        result = math_rules.projected_paye(taxable=9500, one_off=0, weekly_nis=122,
+            current_nis=578.4, future_nis=6940.8, frequency='MONTHLY',
+            start=date(2027,1,1), end=date(2027,1,31))
+        self.assertAlmostEqual(result['annual_nis'], 7519.2, places=2)
+        self.assertAlmostEqual(result['amount'], 390.345, places=3)
+
+    def test_zero_future_relief_is_explicit(self):
+        result = math_rules.projected_paye(taxable=9500, one_off=0, weekly_nis=122,
+            current_nis=488, future_nis=0, frequency='MONTHLY',
+            start=date(2026,12,1), end=date(2026,12,31), previous_nis=5856)
+        self.assertEqual(result['annual_nis'], 6344)
+
+
 if __name__ == "__main__":
     unittest.main()

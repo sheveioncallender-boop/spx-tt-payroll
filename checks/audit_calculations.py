@@ -121,6 +121,15 @@ def make_line(gross=9500, cycle='MONTHLY', weeks=4, prof=None, **kw):
     run = Run(pay_frequency_id=NS(code=cycle), monday_count=weeks, period_week_count=weeks,
               payment_date=date(2026,1,31), date_start=date(2026,1,1), date_end=date(2026,1,31),
               payroll_year=2026)
+    if cycle == 'WEEKLY':
+        run.date_start, run.date_end = date(2026,1,5), date(2026,1,11)
+    elif cycle == 'FORTNIGHTLY':
+        run.date_start, run.date_end = date(2026,1,5), date(2026,1,18)
+    elif cycle == 'SEMI_MONTHLY':
+        run.date_start, run.date_end = date(2026,1,1), date(2026,1,15)
+    elif weeks == 5:
+        run.date_start, run.date_end = date(2026,6,1), date(2026,6,30)
+    run.payment_date = run.date_end
     p = prof or profile()
     values = dict(id=1, run_id=run, run_state='draft', pay_frequency_id=NS(code=cycle),
                   employee_id=NS(id=1,birthday=date(1990,1,1),resource_calendar_id=True), company_id=NS(id=1),
@@ -146,7 +155,7 @@ def calculate(line):
 
 # Static package checks; do not confuse schema validity with successful installation.
 manifest = ast.literal_eval((ROOT/'__manifest__.py').read_text())
-check('Baseline version', '19.0.1.9.1', lambda:manifest['version'], 'package')
+check('Baseline version', '19.0.1.9.2', lambda:manifest['version'], 'package')
 check('Accounting and Enterprise payroll remain optional', ['hr','hr_attendance','hr_holidays','mail'], lambda:manifest['depends'], 'package')
 for f in sorted(ROOT.rglob('*.py')):
     check(f'Python syntax: {f.relative_to(ROOT)}', True, lambda f=f: bool(compile(f.read_text(),str(f),'exec')), 'package')

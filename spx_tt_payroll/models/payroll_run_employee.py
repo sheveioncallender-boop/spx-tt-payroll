@@ -5,15 +5,15 @@ import pytz
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 
-from .calculation_math import projected_paye, td1_is_current
+from .calculation_math import monday_dates, projected_paye, td1_is_current
 from .calculation_security import INTERNAL, WORKFLOW, internal
 
 
 # Official NIBTT earnings classes effective 5 January 2026.
 # Amounts are weekly contributions. A None maximum means no upper limit.
 NIS_2026_EFFECTIVE_DATE = date(2026, 1, 5)
-# NIBTT published a replacement table effective 4 January 2027. Until that
-# table is validated here, never silently continue using the 2026 rates.
+# NIBTT replacement table effective 4 January 2027. Select by contribution
+# Monday, not the day on which the employer pays the employee.
 NIS_2026_END_DATE = date(2027, 1, 4)
 NIS_2026_CLASSES = (
     ("I", 200.00, 339.99, 867.00, 1472.99, 14.60, 29.20, 2.20),
@@ -33,6 +33,27 @@ NIS_2026_CLASSES = (
     ("XV", 2920.00, 3137.99, 12653.00, 13599.99, 163.60, 327.20, 24.55),
     ("XVI", 3138.00, None, 13600.00, None, 169.50, 339.00, 25.43),
 )
+
+NIS_2027_CLASSES = (
+    ("I", 200.00, 339.99, 867.00, 1472.99, 17.30, 34.60, 2.60),
+    ("II", 340.00, 449.99, 1473.00, 1949.99, 25.30, 50.60, 3.80),
+    ("III", 450.00, 609.99, 1950.00, 2642.99, 33.90, 67.80, 5.09),
+    ("IV", 610.00, 759.99, 2643.00, 3292.99, 43.80, 87.60, 6.58),
+    ("V", 760.00, 929.99, 3293.00, 4029.99, 54.10, 108.20, 8.12),
+    ("VI", 930.00, 1119.99, 4030.00, 4852.99, 65.60, 131.20, 9.85),
+    ("VII", 1120.00, 1299.99, 4853.00, 5632.99, 77.40, 154.80, 11.61),
+    ("VIII", 1300.00, 1489.99, 5633.00, 6456.99, 89.30, 178.60, 13.40),
+    ("IX", 1490.00, 1709.99, 6457.00, 7409.99, 102.40, 204.80, 15.36),
+    ("X", 1710.00, 1909.99, 7410.00, 8276.99, 115.80, 231.60, 17.37),
+    ("XI", 1910.00, 2139.99, 8277.00, 9272.99, 129.60, 259.20, 19.45),
+    ("XII", 2140.00, 2379.99, 9273.00, 10312.99, 144.60, 289.20, 21.69),
+    ("XIII", 2380.00, 2629.99, 10313.00, 11396.99, 160.30, 320.60, 24.05),
+    ("XIV", 2630.00, 2919.99, 11397.00, 12652.99, 177.60, 355.20, 26.65),
+    ("XV", 2920.00, 3137.99, 12653.00, 13599.99, 193.90, 387.80, 29.09),
+    ("XVI", 3138.00, None, 13600.00, None, 200.80, 401.60, 30.13),
+)
+# Explicit validation horizon, not a claim that the published rates expire.
+NIS_VALIDATED_UNTIL = date(2028, 1, 1)
 
 # Current Trinidad and Tobago individual PAYE and Health Surcharge defaults.
 TT_PERSONAL_ALLOWANCE = 90000.00
@@ -486,12 +507,29 @@ class TTPayrollRunEmployee(models.Model):
         weeks = max(self.run_id.period_week_count or 1, 1)
         return {"basis": "weekly", "amount": earnings / weeks}
 
-    def _find_nis_class(self, earnings):
+    def _nis_contribution_dates(self):
         self.ensure_one()
+        return monday_dates(self.run_id.date_start, self.run_id.date_end)
+
+    def _nis_table_for_date(self, contribution_date):
+        self.ensure_one()
+        if not contribution_date:
+            return False
+        if NIS_2026_EFFECTIVE_DATE <= contribution_date < NIS_2026_END_DATE:
+            return NIS_2026_CLASSES
+        if NIS_2026_END_DATE <= contribution_date < NIS_VALIDATED_UNTIL:
+            return NIS_2027_CLASSES
+        return False
+
+    def _find_nis_class(self, earnings, contribution_date=None):
+        self.ensure_one()
+        if contribution_date is None:
+            dates = self._nis_contribution_dates()
+            contribution_date = dates[0] if dates else self.run_id.date_start
         equivalent = self._equivalent_statutory_earnings(earnings)
         amount = self.currency_id.round(equivalent["amount"])
         basis = equivalent["basis"]
-        for row in NIS_2026_CLASSES:
+        for row in self._nis_table_for_date(contribution_date) or ():
             name, weekly_min, weekly_max, monthly_min, monthly_max, employee, employer, class_z = row
             minimum = monthly_min if basis == "monthly" else weekly_min
             maximum = monthly_max if basis == "monthly" else weekly_max
@@ -613,52 +651,40 @@ class TTPayrollRunEmployee(models.Model):
             age = line._employee_age_on_payment_date()
             weeks = line._statutory_week_count()
             payment_date = line.run_id.payment_date or line.run_id.date_end
-            nis_table_available = bool(
-                payment_date and NIS_2026_EFFECTIVE_DATE <= payment_date < NIS_2026_END_DATE
+            contribution_dates = line._nis_contribution_dates()
+            nis_table_available = bool(contribution_dates) and all(
+                line._nis_table_for_date(day) for day in contribution_dates
             )
-            nis_class = (
-                line._find_nis_class(nis_earnings)
-                if nis_earnings > 0 and nis_table_available
-                else False
-            )
+            nis_classes = [line._find_nis_class(nis_earnings, day) for day in contribution_dates]
             nis_reference = False
-            employee_nis = 0.0
-            employer_nis = 0.0
-            employee_weekly = 0.0
-
+            employee_nis = employer_nis = 0.0
+            class_z = bool(
+                (age is not False and (age < 16 or age >= 65))
+                or (profile and profile.retirement_pension_recipient)
+            )
             if line.nis_exempt:
                 nis_note = _("NIS exempt on the employee payroll profile.")
+            elif not contribution_dates:
+                nis_note = _("No contribution Monday falls in this period. Partial-week allocation must be checked before approval; no NIS has been estimated.")
+                nis_reference = _("Contribution allocation required")
             elif not nis_table_available:
-                nis_note = _("Automatic NIS is unavailable for this payroll date. This build supports the table effective 5 January 2026, before the replacement rates effective 4 January 2027. Update the validated rate table before approval.")
+                nis_note = _("A validated NIS table is missing for one or more contribution weeks. No partial total has been calculated. Update the rate table before approval.")
                 nis_reference = _("Rate table required")
-            elif not nis_class:
+            elif not all(nis_classes):
                 nis_note = _("No NIS contribution: insurable earnings are below Class I or zero.")
                 nis_reference = _("Below Class I") if nis_earnings > 0 else False
             else:
-                class_z = bool(
-                    (age is not False and (age < 16 or age >= 65))
-                    or (profile and profile.retirement_pension_recipient)
+                nis_reference = _("Class Z / Class %s") % nis_classes[0]["name"] if class_z else _("Class %s") % nis_classes[0]["name"]
+                details = []
+                for day, nis_class in zip(contribution_dates, nis_classes):
+                    employee = 0.0 if class_z else nis_class["employee_weekly"]
+                    employer = nis_class["class_z_weekly"] if class_z else nis_class["employer_weekly"]
+                    employee_nis += employee
+                    employer_nis += employer
+                    details.append(_("%s: employee TT$%.2f; employer TT$%.2f") % (day, employee, employer))
+                nis_note = _("NIS by contribution Monday. Equivalent %s earnings TT$%.2f.\n%s") % (
+                    nis_classes[0]["basis"], nis_classes[0]["equivalent_earnings"], "\n".join(details)
                 )
-                nis_reference = _("Class Z / Class %s") % nis_class["name"] if class_z else _("Class %s") % nis_class["name"]
-                if class_z:
-                    employer_nis = nis_class["class_z_weekly"] * weeks
-                    nis_note = _(
-                        "Class Z employer-only NIS: %s week(s) × TT$%.2f. Equivalent %s earnings TT$%.2f."
-                    ) % (weeks, nis_class["class_z_weekly"], nis_class["basis"], nis_class["equivalent_earnings"])
-                else:
-                    employee_weekly = nis_class["employee_weekly"]
-                    employee_nis = employee_weekly * weeks
-                    employer_nis = nis_class["employer_weekly"] * weeks
-                    nis_note = _(
-                        "NIS Class %s: %s week(s). Employee TT$%.2f weekly; employer TT$%.2f weekly. Equivalent %s earnings TT$%.2f."
-                    ) % (
-                        nis_class["name"],
-                        weeks,
-                        nis_class["employee_weekly"],
-                        nis_class["employer_weekly"],
-                        nis_class["basis"],
-                        nis_class["equivalent_earnings"],
-                    )
             line._set_statutory_line("employee_nis", employee_nis, nis_reference, nis_note)
             line._set_statutory_line("employer_nis", employer_nis, nis_reference, nis_note)
 
@@ -706,14 +732,18 @@ class TTPayrollRunEmployee(models.Model):
                 recurring_nis_earnings = sum(earnings.filtered(
                     lambda item: item.nis_applicable and not item.one_off
                 ).mapped("amount"))
-                recurring_class = line._find_nis_class(recurring_nis_earnings)
-                projected_weekly_nis = (
-                    recurring_class["employee_weekly"]
-                    if employee_weekly and recurring_class else 0.0
-                )
+                # Forecast relief from dated future contributions. A delayed
+                # payment must not carry the old NIS rate into the next year.
+                future_nis = 0.0
+                if not line.nis_exempt and not class_z and nis_table_available:
+                    for day in monday_dates(line.run_id.date_end + timedelta(days=1), date(payment_date.year, 12, 31)):
+                        recurring_class = line._find_nis_class(recurring_nis_earnings, day)
+                        if recurring_class:
+                            future_nis += recurring_class["employee_weekly"]
                 result = projected_paye(
                     taxable=taxable_earnings, one_off=one_off,
-                    weekly_nis=projected_weekly_nis, current_nis=employee_nis, current_weeks=weeks,
+                    weekly_nis=0.0, current_nis=employee_nis, current_weeks=len(contribution_dates),
+                    future_nis=future_nis,
                     frequency=line._normal_frequency_code(),
                     start=line.run_id.date_start, end=payment_date,
                     previous_taxable=prior["taxable"], previous_nis=prior["employee_nis"],
@@ -870,9 +900,14 @@ class TTPayrollRunEmployee(models.Model):
             add("unsupported_statutory_year", _("Statutory rules need validation for this payroll year"),
                 _("This build validates 2026 payroll rules. Update the validated PAYE, NIS and Health Surcharge rules before approving another year, including employees with an NIS exemption."),
                 "calculation", _("Review Calculation"), 44)
-        if payment_date and not (NIS_2026_EFFECTIVE_DATE <= payment_date < NIS_2026_END_DATE) and not self.nis_exempt:
-            add("unsupported_nis_date", _("NIS rate table is unavailable for this date"),
-                _("This build supports NIS from 5 January 2026 until the replacement rates take effect on 4 January 2027. Update the validated rate table before approving this payroll."),
+        contribution_dates = self._nis_contribution_dates()
+        if not self.nis_exempt and not contribution_dates:
+            add("nis_partial_week", _("Partial-week contributions need checking"),
+                _("There is no contribution Monday in this period. This does not prove NIS exemption. Partial-week allocation needs support before approval."),
+                "calculation", _("Review Calculation"), 45)
+        elif not self.nis_exempt and not all(self._nis_table_for_date(day) for day in contribution_dates):
+            add("unsupported_nis_date", _("NIS rate table is unavailable for a contribution week"),
+                _("NIS uses the contribution weeks in the payroll period, not its payment date. Validated tables cover Mondays from 5 January 2026 through December 2027. Update the table before approval."),
                 "calculation", _("Review Calculation"), 45)
         if profile and not td1_is_current(profile, payment_date) and any([
             profile.use_personal_allowance_override, profile.personal_allowance_override, profile.approved_pension_annuity_annual,
@@ -917,7 +952,9 @@ class TTPayrollRunEmployee(models.Model):
                 _("This build has not validated cross-year earnings and contribution allocation. Keep this payroll in Draft until that treatment is supported."),
                 "calculation", _("Review Calculation"), 49)
         insurable = sum(self.item_line_ids.filtered(lambda item: item.category == "earning" and item.nis_applicable).mapped("amount"))
-        if not self.nis_exempt and 0 < insurable and not self._find_nis_class(insurable):
+        if (not self.nis_exempt and contribution_dates
+                and all(self._nis_table_for_date(day) for day in contribution_dates)
+                and 0 < insurable and not self._find_nis_class(insurable)):
             add("nis_below_class_one", _("NIS earnings are below Class I"),
                 _("A low payment is not automatically proof of NIS exemption. Confirm insurability before using an exemption; otherwise this case needs contribution allocation support."),
                 "statutory_profile", _("Open Statutory Details"), 49)

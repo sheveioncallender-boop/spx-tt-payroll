@@ -225,12 +225,12 @@ class TestCalculationFixes(TransactionCase):
         self.assertIn("TTD$", text)
         self.assertIn("30 Jan 2026 10:30 PM AST", text)
 
-    def test_expired_nis_table_blocks_2027_approval(self):
+    def test_delayed_payment_preserves_period_nis_and_blocks_cross_year_approval(self):
         run, line = self.full_pay()
         run.payment_date = "2027-01-04"
-        self.assertEqual(line.employee_nis_amount, 0)
-        self.assertEqual(line.employer_nis_amount, 0)
-        self.assertIn("unsupported_nis_date", {item["code"] for item in line._get_attention_items()})
+        self.assertEqual(line.employee_nis_amount, 488)
+        self.assertEqual(line.employer_nis_amount, 976)
+        self.assertIn("cross_year_payroll", {item["code"] for item in line._get_attention_items()})
         with self.assertRaises(UserError):
             line.action_mark_reviewed()
         with self.assertRaises(UserError):
@@ -259,14 +259,14 @@ class TestCalculationFixes(TransactionCase):
         self.assertNotIn("2026-02-28", html)
         self.assertEqual(len(dashboard.recent_run_ids), 3)
 
-    def test_dashboard_counts_unsupported_nis_as_critical(self):
+    def test_dashboard_counts_unsupported_tax_year_as_critical(self):
         run, line = self.full_pay()
         run.payment_date = "2027-01-04"
         dashboard = self.env["spx.tt.payroll.dashboard"].create({
             "company_id": run.company_id.id, "payroll_run_id": run.id,
         })
         codes = {item["code"] for item in line._get_attention_items()}
-        self.assertIn("unsupported_nis_date", codes)
+        self.assertIn("unsupported_statutory_year", codes)
         self.assertEqual(dashboard.critical_alert_count,
                          len(codes - {"pending_overtime", "payable_hours_short", "attendance_not_confirmed"}))
 
