@@ -37,6 +37,10 @@ class PayrollReporting(models.TransientModel):
     export_file = fields.Binary(readonly=True, attachment=False)
     export_filename = fields.Char(readonly=True)
 
+    def _compute_display_name(self):
+        for wizard in self:
+            wizard.display_name = _('Payroll Reports')
+
     @api.onchange('company_id')
     def _onchange_company(self):
         self.currency_id = self.company_id.currency_id
@@ -240,8 +244,8 @@ class PayrollReporting(models.TransientModel):
         data = self._report_data()
         self.write({'export_file': base64.b64encode(self._xlsx_bytes(data)),
                     'export_filename': f'TT_Payroll_{self.date_from}_{self.date_to}.xlsx'})
-        return {'type': 'ir.actions.act_url', 'target': 'download',
-                'url': f'/web/content/?model={self._name}&id={self.id}&field=export_file&filename_field=export_filename&download=true'}
+        return {'type': 'ir.actions.act_url', 'target': 'self',
+                'url': f'/web/content?model={self._name}&id={self.id}&field=export_file&filename_field=export_filename&download=true'}
 
 
 class PayrollReportValues(models.AbstractModel):

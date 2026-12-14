@@ -1,0 +1,33 @@
+/* Html fields sanitize embedded styles; load screen styles as native assets. */
+.o_form_view .tt-report table {
+    width: 100%;
+    min-width: 1050px;
+    border-collapse: collapse;
+    margin: 12px 0 24px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.o_form_view .tt-report th {
+    background: #23434c;
+    color: #fff;
+    padding: 10px 8px;
+    text-align: right;
+}
+.o_form_view .tt-report td {
+    padding: 10px 8px;
+    border-bottom: 1px solid #dde4e6;
+    text-align: right;
+    white-space: nowrap;
+}
+.o_form_view .tt-report th:first-child,
+.o_form_view .tt-report td:first-child {
+    text-align: left;
+    white-space: normal;
+    min-width: 160px;
+}
+.o_form_view .tt-report .total { font-weight: 700; background: #edf3f3; }
+.o_form_view .tt-report .muted { color: #65777d; font-size: 12px; }
+.o_form_view .tt-report .flag { color: #9b4e08; font-weight: 700; }
+.o_form_view .tt-report h2 { font-size: 24px; margin: 12px 0 8px; }
+.o_form_view .tt-report h3 { font-size: 17px; margin: 24px 0 8px; }
+.o_form_view .tt-report .report-meta { margin: 8px 0; }

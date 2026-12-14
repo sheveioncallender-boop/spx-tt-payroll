@@ -180,6 +180,20 @@ class TestPayrollReporting(HttpCase):
         pdf, _kind = report.with_context(force_report_rendering=True)._render_qweb_pdf('spx_tt_payroll.action_report_payroll_register', wizard.ids)
         self.assertTrue(pdf.startswith(b'%PDF'))
 
+    def test_excel_http_download_as_report_owner(self):
+        self.regular()
+        reader = new_test_user(self.env, login='report_download', password='report-test',
+                               groups='spx_tt_payroll.group_tt_payroll_user',
+                               company_id=self.env.company.id, company_ids=[(6, 0, self.env.company.ids)])
+        wizard = self.env['spx.tt.payroll.reporting'].with_user(reader).create({
+            'date_from': '2026-01-01', 'date_to': '2026-01-31'})
+        action = wizard.action_export_xlsx()
+        self.authenticate('report_download', 'report-test')
+        response = self.url_open(action['url'])
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.content.startswith(b'PK'))
+        self.assertIn('TT_Payroll_2026-01-01_2026-01-31.xlsx', response.headers['Content-Disposition'])
+
     def test_summary_and_run_shortcut(self):
         run, line = self.regular()
         action = run.action_open_reports()

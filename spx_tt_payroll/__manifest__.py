@@ -76,6 +76,7 @@ Created and developed by Spxcorp Limited.
         "web.assets_backend": [
             "spx_tt_payroll/static/src/css/tt_payroll_employee.css",
             "spx_tt_payroll/static/src/css/tt_payroll_dashboard.css",
+            "spx_tt_payroll/static/src/css/tt_payroll_reporting.css",
         ],
     },
     "post_init_hook": "post_init_hook",
