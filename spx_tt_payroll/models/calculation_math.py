@@ -32,7 +32,8 @@ def projected_paye(*, taxable, one_off, weekly_nis, frequency, start, end,
                    previous_taxable=0.0, previous_nis=0.0, previous_paye=0.0,
                    previous_periods=0, current_nis=None, current_weeks=None,
                    personal_allowance=90000.0,
-                   pension=0.0, other_deductions=0.0, credits=0.0):
+                   pension=0.0, other_deductions=0.0, credits=0.0,
+                   allow_resident_reliefs=True):
     periods, weeks = projection_periods(frequency, start, end, bool(previous_periods))
     periods = max(1.0, periods)
     annual_gross = previous_taxable + taxable + (taxable - one_off) * (periods - 1)
@@ -43,7 +44,9 @@ def projected_paye(*, taxable, one_off, weekly_nis, frequency, start, end,
         # Only recurring insurable earnings determine future contribution relief.
         future_weeks = max(0, weeks - (current_weeks or 0))
         annual_nis = previous_nis + max(0.0, current_nis) + max(0.0, weekly_nis) * future_weeks
-    relief = min(60000.0, max(0.0, pension) + annual_nis * 0.7)
+    if not allow_resident_reliefs:
+        pension = other_deductions = credits = 0.0
+    relief = min(60000.0, max(0.0, pension) + annual_nis * 0.7) if allow_resident_reliefs else 0.0
     chargeable = max(0.0, annual_gross - personal_allowance - relief - other_deductions)
     tax = min(chargeable, 1000000.0) * 0.25 + max(0.0, chargeable - 1000000.0) * 0.30
     amount = max(0.0, (tax - credits - previous_paye) / periods)

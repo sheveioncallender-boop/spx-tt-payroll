@@ -37,6 +37,11 @@ not an oracle for every year-to-date, bonus or special-employment scenario.
    Class I, cross-tax-year runs and off-cycle allocation appear in Review Items.
    These are approval blockers, not a claim that special allocation is implemented.
 
+Non-resident profiles no longer automatically receive resident-only NIS/pension
+relief, other deductions or tax credits. Their draft calculation is blocked
+from approval pending validated International Tax Unit treatment. Source:
+https://www.ird.gov.tt/international-tax
+
 ## Regression coverage
 
 - All 16 NIS classes: minimum/maximum earnings, employee/employer/Class Z amounts,

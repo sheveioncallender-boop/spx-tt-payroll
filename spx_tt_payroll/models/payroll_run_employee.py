@@ -696,7 +696,7 @@ class TTPayrollRunEmployee(models.Model):
                 prior = line._get_ytd_values()
                 td1_valid = td1_is_current(profile, payment_date)
                 personal = TT_PERSONAL_ALLOWANCE if not profile or profile.resident else 0.0
-                if td1_valid and (profile.use_personal_allowance_override or profile.personal_allowance_override > 0):
+                if td1_valid and profile.resident and (profile.use_personal_allowance_override or profile.personal_allowance_override > 0):
                     personal = profile.personal_allowance_override
                 # Payroll officers identify exceptional bonuses explicitly. All
                 # ordinary additions remain PAYE taxable by default.
@@ -719,6 +719,7 @@ class TTPayrollRunEmployee(models.Model):
                     previous_taxable=prior["taxable"], previous_nis=prior["employee_nis"],
                     previous_paye=prior["paye"], previous_periods=prior["period_count"],
                     personal_allowance=personal,
+                    allow_resident_reliefs=not profile or profile.resident,
                     pension=profile.approved_pension_annuity_annual if td1_valid else 0.0,
                     other_deductions=profile.approved_other_deductions_annual if td1_valid else 0.0,
                     credits=profile.approved_tax_credits_annual if td1_valid else 0.0,
@@ -880,6 +881,10 @@ class TTPayrollRunEmployee(models.Model):
             add("td1_not_current", _("TD1 adjustments need confirmation"),
                 _("Confirm the TD1 and its dates, or remove unused adjustments. They have not reduced PAYE."),
                 "statutory_profile", _("Open Statutory Details"), 46)
+        if profile and not profile.resident:
+            add("nonresident_tax_review", _("Non-resident tax treatment needs confirmation"),
+                _("IRD requires non-resident tax liability to be evaluated by its International Tax Unit. Resident-only deductions have not reduced this draft PAYE. This build cannot approve a non-resident payroll until that treatment is validated."),
+                "statutory_profile", _("Open Statutory Details"), 47)
         birthday = self.employee_id.birthday
         if not birthday:
             add("missing_birth_date", _("Date of birth is needed for statutory checks"),

@@ -225,10 +225,18 @@ class TestStatutoryValidation(TransactionCase):
         profile.td1_effective_date = '2026-01-01'
         self.assertAlmostEqual(line.paye_amount, 157.48, places=2)
 
-    def test_nonresident_does_not_receive_default_personal_allowance(self):
+    def test_nonresident_does_not_receive_resident_reliefs(self):
         _, line, _ = self.make_pay()
         self.profile(resident=False)
-        self.assertAlmostEqual(line.paye_amount, 2282.48, places=2)
+        self.assertAlmostEqual(line.paye_amount, 2375, places=2)
+        self.profile(td1_approved=True, td1_effective_date='2026-01-01', td1_expiry_date='2026-12-31',
+                     approved_pension_annuity_annual=60000, approved_other_deductions_annual=12000,
+                     approved_tax_credits_annual=2400, use_personal_allowance_override=True,
+                     personal_allowance_override=45000)
+        self.assertAlmostEqual(line.paye_amount, 2375, places=2)
+        self.assertIn('nonresident_tax_review', {i['code'] for i in line._get_attention_items()})
+        with self.assertRaises(UserError):
+            line.action_mark_reviewed()
 
     def test_opening_ytd_is_used_only_in_matching_year(self):
         _, line, _ = self.make_pay(start='2026-06-01', end='2026-06-30')

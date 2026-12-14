@@ -212,7 +212,7 @@ for birthday,employee_nis,employer_nis,hs in [(date(2010,2,1),0,73.2,0),
            for k in ['employee_nis','employer_nis','health_surcharge']), 'statutory')
 check('NIS exemption', (0,0), lambda:tuple(calculate(make_line(nis_exempt=True))[k] for k in ['employee_nis','employer_nis']), 'statutory')
 check('PAYE exemption', 0, lambda:calculate(make_line(prof=profile(paye_exempt=True)))['paye'], 'statutory')
-check('Nonresident gets no personal allowance', 2282.48, lambda:calculate(make_line(prof=profile(resident=False)))['paye'], 'statutory')
+check('Nonresident gets no resident allowances or deductions', 2375, lambda:calculate(make_line(prof=profile(resident=False)))['paye'], 'statutory')
 check('Pension plus NIS annual relief capped at 60000', 625, lambda:calculate(make_line(15000,prof=profile(approved_pension_annuity_annual=100000)))['paye'], 'statutory')
 check('Tax credits floor PAYE at zero', 0, lambda:calculate(make_line(prof=profile(approved_tax_credits_annual=100000)))['paye'], 'statutory')
 
