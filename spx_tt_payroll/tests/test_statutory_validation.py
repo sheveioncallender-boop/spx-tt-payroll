@@ -367,7 +367,8 @@ class TestStatutoryValidation(TransactionCase):
                     earning.manual_amount = row[2]
                     self.assertAlmostEqual(line.employee_nis_amount, row[3]*weeks, places=2)
                     self.assertAlmostEqual(line.employer_nis_amount, row[4]*weeks, places=2)
-            self.assertIn('unsupported_statutory_year', {i['code'] for i in line._get_attention_items()})
+            self.assertNotIn('unsupported_statutory_year', {i['code'] for i in line._get_attention_items()})
+            self.assertFalse(line.attendance_confirmed)
             self.assertNotIn('unsupported_nis_date', {i['code'] for i in line._get_attention_items()})
             with self.assertRaises(UserError):
                 line.action_mark_reviewed()

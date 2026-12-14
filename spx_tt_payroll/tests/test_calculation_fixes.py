@@ -271,7 +271,7 @@ class TestCalculationFixes(TransactionCase):
 
     def test_dashboard_counts_unsupported_tax_year_as_critical(self):
         run, line = self.full_pay()
-        run.payment_date = "2027-01-04"
+        run.payment_date = "2028-01-04"
         dashboard = self.env["spx.tt.payroll.dashboard"].create({
             "company_id": run.company_id.id, "payroll_run_id": run.id,
         })
