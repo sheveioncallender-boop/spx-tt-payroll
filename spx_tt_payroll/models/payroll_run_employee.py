@@ -696,16 +696,25 @@ class TTPayrollRunEmployee(models.Model):
                 prior = line._get_ytd_values()
                 td1_valid = td1_is_current(profile, payment_date)
                 personal = TT_PERSONAL_ALLOWANCE if not profile or profile.resident else 0.0
-                if personal and td1_valid and profile.personal_allowance_override > 0:
+                if td1_valid and (profile.use_personal_allowance_override or profile.personal_allowance_override > 0):
                     personal = profile.personal_allowance_override
                 # Payroll officers identify exceptional bonuses explicitly. All
                 # ordinary additions remain PAYE taxable by default.
                 one_off = sum(earnings.filtered(
                     lambda item: not item.exclude_from_paye and item.one_off
                 ).mapped("amount"))
+                recurring_nis_earnings = sum(earnings.filtered(
+                    lambda item: item.nis_applicable and not item.one_off
+                ).mapped("amount"))
+                recurring_class = line._find_nis_class(recurring_nis_earnings)
+                projected_weekly_nis = (
+                    recurring_class["employee_weekly"]
+                    if employee_weekly and recurring_class else 0.0
+                )
                 result = projected_paye(
                     taxable=taxable_earnings, one_off=one_off,
-                    weekly_nis=employee_weekly, frequency=line._normal_frequency_code(),
+                    weekly_nis=projected_weekly_nis, current_nis=employee_nis, current_weeks=weeks,
+                    frequency=line._normal_frequency_code(),
                     start=line.run_id.date_start, end=payment_date,
                     previous_taxable=prior["taxable"], previous_nis=prior["employee_nis"],
                     previous_paye=prior["paye"], previous_periods=prior["period_count"],
@@ -857,12 +866,48 @@ class TTPayrollRunEmployee(models.Model):
                 _("This build supports NIS from 5 January 2026 until the replacement rates take effect on 4 January 2027. Update the validated rate table before approving this payroll."),
                 "calculation", _("Review Calculation"), 45)
         if profile and not td1_is_current(profile, payment_date) and any([
-            profile.personal_allowance_override, profile.approved_pension_annuity_annual,
+            profile.use_personal_allowance_override, profile.personal_allowance_override, profile.approved_pension_annuity_annual,
             profile.approved_other_deductions_annual, profile.approved_tax_credits_annual,
         ]):
             add("td1_not_current", _("TD1 adjustments need confirmation"),
                 _("Confirm the TD1 and its dates, or remove unused adjustments. They have not reduced PAYE."),
                 "statutory_profile", _("Open Statutory Details"), 46)
+        birthday = self.employee_id.birthday
+        if not birthday:
+            add("missing_birth_date", _("Date of birth is needed for statutory checks"),
+                _("Enter the date of birth on the Odoo employee record so payroll can check NIS and Health Surcharge age exemptions."),
+                "employee_profile", _("Open Employee Profile"), 47)
+        elif payment_date and birthday > payment_date:
+            add("invalid_birth_date", _("Date of birth is after the payment date"),
+                _("Correct the date of birth on the Odoo employee record."),
+                "employee_profile", _("Open Employee Profile"), 47)
+        elif self.run_id.date_start and payment_date:
+            # The published overview does not settle contribution allocation in
+            # the week of an age transition. Do not exempt an entire period.
+            for age_limit in (16, 60, 65):
+                try:
+                    transition = birthday.replace(year=birthday.year + age_limit)
+                except ValueError:
+                    transition = birthday.replace(year=birthday.year + age_limit, day=28)
+                if self.run_id.date_start < transition <= payment_date:
+                    add("statutory_age_transition", _("An age exemption changes during this payroll"),
+                        _("The employee reaches age %s during this period. Contribution allocation for this transition needs statutory validation before this payroll can be approved.") % age_limit,
+                        "statutory_profile", _("Open Statutory Details"), 48)
+                    break
+        if self.run_id.pay_frequency_id.code == "OFF_CYCLE":
+            add("off_cycle_allocation", _("Off-cycle statutory allocation needs validation"),
+                _("Keep this correction in Draft. Contributions and PAYE must be allocated against the regular payroll before an off-cycle payment can be approved."),
+                "calculation", _("Review Calculation"), 49)
+        if payment_date and (payment_date.year != self.run_id.date_start.year
+                             or payment_date.year != self.run_id.date_end.year):
+            add("cross_year_payroll", _("Payroll and payment dates cross a tax year"),
+                _("This build has not validated cross-year earnings and contribution allocation. Keep this payroll in Draft until that treatment is supported."),
+                "calculation", _("Review Calculation"), 49)
+        insurable = sum(self.item_line_ids.filtered(lambda item: item.category == "earning" and item.nis_applicable).mapped("amount"))
+        if not self.nis_exempt and 0 < insurable and not self._find_nis_class(insurable):
+            add("nis_below_class_one", _("NIS earnings are below Class I"),
+                _("A low payment is not automatically proof of NIS exemption. Confirm insurability before using an exemption; otherwise this case needs contribution allocation support."),
+                "statutory_profile", _("Open Statutory Details"), 49)
         if not self.payment_method:
             add("missing_payment_method", _("Payment method is missing"),
                 _("Choose how this employee will be paid."), "employee_profile", _("Open Banking Details"), 65)
@@ -1066,6 +1111,10 @@ class TTPayrollRunEmployee(models.Model):
         return items
 
     @api.depends(
+        "employee_id.birthday",
+        "run_id.payment_date",
+        "run_id.date_start",
+        "run_id.date_end",
         "pay_basis",
         "pay_frequency_id",
         "salary_amount",

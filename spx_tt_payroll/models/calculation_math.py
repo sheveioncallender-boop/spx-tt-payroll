@@ -5,6 +5,7 @@ Projection uses the current recurring taxable pay and recorded YTD history.
 Manual one-off earnings are counted once, not projected into future pays.
 """
 from datetime import date, timedelta
+from math import ceil
 
 
 def mondays_between(start, end):
@@ -20,20 +21,28 @@ def projection_periods(frequency, start, end, has_history):
         return 13 - end.month, mondays_between(start, year_end)
     if frequency == "SEMI_MONTHLY":
         return (12 - end.month) * 2 + (2 if end.day <= 15 else 1), mondays_between(start, year_end)
-    # Weekly first pay with no history is treated as a typical annual week.
-    weeks = mondays_between(start if has_history else date(end.year, 1, 1), year_end)
-    weeks = max(1, weeks)
-    return (weeks / 2.0 if frequency == "FORTNIGHTLY" else weeks), weeks
+    # Project from the current period even for a new starter with no history.
+    # Contributions count Mondays; remaining fortnightly payments are whole
+    # payments, including a final fortnight containing only one in-year Monday.
+    weeks = max(1, mondays_between(start, year_end))
+    return (ceil(weeks / 2.0) if frequency == "FORTNIGHTLY" else weeks), weeks
 
 
 def projected_paye(*, taxable, one_off, weekly_nis, frequency, start, end,
                    previous_taxable=0.0, previous_nis=0.0, previous_paye=0.0,
-                   previous_periods=0, personal_allowance=90000.0,
+                   previous_periods=0, current_nis=None, current_weeks=None,
+                   personal_allowance=90000.0,
                    pension=0.0, other_deductions=0.0, credits=0.0):
     periods, weeks = projection_periods(frequency, start, end, bool(previous_periods))
     periods = max(1.0, periods)
     annual_gross = previous_taxable + taxable + (taxable - one_off) * (periods - 1)
-    annual_nis = previous_nis + max(0.0, weekly_nis) * weeks
+    if current_nis is None:
+        annual_nis = previous_nis + max(0.0, weekly_nis) * weeks
+    else:
+        # The current payment may include a bonus at a higher NIS class.
+        # Only recurring insurable earnings determine future contribution relief.
+        future_weeks = max(0, weeks - (current_weeks or 0))
+        annual_nis = previous_nis + max(0.0, current_nis) + max(0.0, weekly_nis) * future_weeks
     relief = min(60000.0, max(0.0, pension) + annual_nis * 0.7)
     chargeable = max(0.0, annual_gross - personal_allowance - relief - other_deductions)
     tax = min(chargeable, 1000000.0) * 0.25 + max(0.0, chargeable - 1000000.0) * 0.30

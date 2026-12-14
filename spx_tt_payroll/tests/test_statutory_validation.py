@@ -1,0 +1,242 @@
+"""2026 statutory fixtures transcribed from NIBTT/IRD, not production constants.
+
+Sources and unsupported scenarios: checks/STATUTORY_VALIDATION.md.
+Every fixture is rolled back; no employee or payment is sent externally.
+"""
+from datetime import date
+from odoo.tests import tagged
+from odoo.tests.common import TransactionCase
+from odoo.exceptions import UserError
+
+
+# class, weekly minimum, monthly minimum, employee, employer, Class Z
+OFFICIAL_2026 = [
+    ('I', 200, 867, 14.60, 29.20, 2.20),
+    ('II', 340, 1473, 21.30, 42.60, 3.20),
+    ('III', 450, 1950, 28.60, 57.20, 4.30),
+    ('IV', 610, 2643, 37, 74, 5.56),
+    ('V', 760, 3293, 45.60, 91.20, 6.84),
+    ('VI', 930, 4030, 55.40, 110.80, 8.32),
+    ('VII', 1120, 4853, 65.30, 130.60, 9.80),
+    ('VIII', 1300, 5633, 75.30, 150.60, 11.30),
+    ('IX', 1490, 6457, 86.40, 172.80, 12.96),
+    ('X', 1710, 7410, 97.70, 195.40, 14.66),
+    ('XI', 1910, 8277, 109.40, 218.80, 16.42),
+    ('XII', 2140, 9273, 122, 244, 18.30),
+    ('XIII', 2380, 10313, 135.30, 270.60, 20.30),
+    ('XIV', 2630, 11397, 149.90, 299.80, 22.49),
+    ('XV', 2920, 12653, 163.60, 327.20, 24.55),
+    ('XVI', 3138, 13600, 169.50, 339, 25.43),
+]
+
+
+@tagged('post_install', '-at_install')
+class TestStatutoryValidation(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env.user.group_ids |= cls.env.ref('spx_tt_payroll.group_tt_payroll_manager')
+        cls.employee = cls.env['hr.employee'].create({
+            'name': 'Statutory regression fixture', 'company_id': cls.env.company.id,
+            'birthday': '1980-01-01', 'tt_payroll_status': 'active',
+            'tt_pay_type': 'monthly', 'tt_monthly_salary': 9500,
+            'tt_pay_frequency_id': cls.env.ref('spx_tt_payroll.pay_frequency_monthly').id,
+            'tt_payment_method': 'cash', 'tt_bir_number': 'TEST', 'tt_nis_number': 'TEST',
+        })
+
+    def make_pay(self, amount=9500, frequency='monthly', start='2026-01-01', end='2026-01-31'):
+        frequency_id = self.env.ref('spx_tt_payroll.pay_frequency_' + frequency).id
+        self.employee.tt_pay_frequency_id = frequency_id
+        run = self.env['spx.tt.payroll.run'].with_context(skip_tt_payroll_auto_load=True).create({
+            'company_id': self.env.company.id, 'pay_frequency_id': frequency_id,
+            'date_start': start, 'date_end': end, 'payment_date': end,
+        })
+        line = self.env['spx.tt.payroll.run.employee'].create({'run_id': run.id, 'employee_id': self.employee.id})
+        # Isolate statutory earnings from attendance, which has its own native
+        # integration suite. Manual test earnings use the normal audited API.
+        earning = self.env['spx.tt.payroll.run.item'].create({
+            'run_employee_id': line.id,
+            'pay_item_id': self.env.ref('spx_tt_payroll.pay_item_phone_allowance').id,
+            'description': 'Statutory fixture', 'category': 'earning',
+            'calculation_method': 'manual', 'manual_amount': amount,
+        })
+        return run, line, earning
+
+    def profile(self, **values):
+        profile = self.env['spx.tt.employee.statutory.profile'].search([('employee_id', '=', self.employee.id)])
+        if profile:
+            profile.write(values)
+        else:
+            profile = self.env['spx.tt.employee.statutory.profile'].create(dict(employee_id=self.employee.id, **values))
+        return profile
+
+    def test_all_nis_boundaries_and_rates_four_frequencies(self):
+        # Four bases x 16 classes x min/max: 128 independent class assertions.
+        for frequency, column, multiplier, start, end in [
+            ('monthly', 2, 1, '2026-01-01', '2026-01-31'),
+            ('semi_monthly', 2, .5, '2026-01-01', '2026-01-15'),
+            ('weekly', 1, 1, '2026-01-05', '2026-01-11'),
+            ('fortnightly', 1, 2, '2026-01-05', '2026-01-18'),
+        ]:
+            _, line, _ = self.make_pay(frequency=frequency, start=start, end=end)
+            for index, row in enumerate(OFFICIAL_2026):
+                upper = OFFICIAL_2026[index+1][column] - .01 if index < 15 else 1000000
+                for base in [row[column], upper]:
+                    with self.subTest(frequency=frequency, band=row[0], base=base):
+                        actual = line._find_nis_class(base * multiplier)
+                        self.assertEqual(actual['name'], row[0])
+                        self.assertEqual(actual['employee_weekly'], row[3])
+                        self.assertEqual(actual['employer_weekly'], row[4])
+                        self.assertEqual(actual['class_z_weekly'], row[5])
+            self.assertFalse(line._find_nis_class((OFFICIAL_2026[0][column] - .01) * multiplier))
+
+    def test_all_classes_actual_deductions_four_and_five_mondays(self):
+        for start, end, weeks in [('2026-01-01', '2026-01-31', 4), ('2026-06-01', '2026-06-30', 5)]:
+            _, line, earning = self.make_pay(start=start, end=end)
+            for row in OFFICIAL_2026:
+                with self.subTest(month=start, band=row[0]):
+                    earning.manual_amount = row[2]
+                    self.assertAlmostEqual(line.employee_nis_amount, row[3]*weeks, places=2)
+                    self.assertAlmostEqual(line.employer_nis_amount, row[4]*weeks, places=2)
+                    self.assertAlmostEqual(line.health_surcharge_amount, 8.25*weeks, places=2)
+                    self.assertAlmostEqual(line.net_pay, line.gross_pay - line.total_deductions, places=2)
+
+    def test_health_surcharge_thresholds(self):
+        for frequency, start, end, low, high, weeks in [
+            ('weekly', '2026-01-05', '2026-01-11', 109, 109.01, 1),
+            ('monthly', '2026-01-01', '2026-01-31', 469.99, 470, 4),
+            ('fortnightly', '2026-01-05', '2026-01-18', 218, 218.02, 2),
+            ('semi_monthly', '2026-01-01', '2026-01-15', 234.99, 235, 2),
+        ]:
+            _, line, earning = self.make_pay(low, frequency, start, end)
+            self.assertAlmostEqual(line.health_surcharge_amount, 4.80*weeks, places=2)
+            earning.manual_amount = high
+            self.assertAlmostEqual(line.health_surcharge_amount, 8.25*weeks, places=2)
+            earning.manual_amount = 0
+            self.assertEqual(line.health_surcharge_amount, 0)
+            self.assertEqual(line.employee_nis_amount, 0)
+            self.assertEqual(line.paye_amount, 0)
+
+    def test_age_exemptions_outside_transition_period(self):
+        _, line, _ = self.make_pay()
+        for birthday, employee_nis, employer_nis, hs in [
+            ('2011-01-01', 0, 73.20, 0), # 15: Class Z
+            ('2010-01-01', 488, 976, 33), # 16
+            ('1967-01-01', 488, 976, 33), # 59
+            ('1966-01-01', 488, 976, 0), # 60
+            ('1962-01-01', 488, 976, 0), # 64
+            ('1961-01-01', 0, 73.20, 0), # 65: Class Z
+        ]:
+            with self.subTest(birthday=birthday):
+                self.employee.birthday = birthday
+                line._calculate_statutory_items()
+                self.assertAlmostEqual(line.employee_nis_amount, employee_nis, places=2)
+                self.assertAlmostEqual(line.employer_nis_amount, employer_nis, places=2)
+                self.assertAlmostEqual(line.health_surcharge_amount, hs, places=2)
+
+    def test_retirement_pension_class_z(self):
+        self.employee.birthday = '1964-01-01'
+        _, line, _ = self.make_pay()
+        self.profile(retirement_pension_recipient=True)
+        self.assertEqual(line.employee_nis_amount, 0)
+        self.assertAlmostEqual(line.employer_nis_amount, 73.20, places=2)
+        self.assertEqual(line.health_surcharge_amount, 0)
+        self.assertAlmostEqual(line.paye_amount, 500, places=2)
+
+    def test_explicit_exemptions_independent(self):
+        self.employee.write({'tt_nis_exempt': True, 'tt_health_surcharge_exempt': True})
+        _, line, _ = self.make_pay()
+        self.assertEqual(line.employee_nis_amount, 0)
+        self.assertEqual(line.employer_nis_amount, 0)
+        self.assertEqual(line.health_surcharge_amount, 0)
+        self.assertEqual(line.paye_amount, 500)
+        self.profile(paye_exempt=True)
+        self.assertEqual(line.paye_amount, 0)
+
+    def test_one_off_bonus_uses_current_nis_only_once(self):
+        _, line, _ = self.make_pay()
+        self.env['spx.tt.payroll.run.item'].create({
+            'run_employee_id': line.id,
+            'pay_item_id': self.env.ref('spx_tt_payroll.pay_item_phone_allowance').id,
+            'description': 'One-off bonus', 'category': 'earning', 'manual_amount': 5000,
+            'one_off': True,
+        })
+        # Annual gross 119000; NIS 4*169.50 + 48*122 = 6534.
+        # (119000 - 90000 - .7*6534) * .25 / 12 = 508.8791667.
+        self.assertEqual(line.gross_pay, 14500)
+        self.assertEqual(line.employee_nis_amount, 678)
+        self.assertEqual(line.employer_nis_amount, 1356)
+        self.assertAlmostEqual(line.paye_amount, 508.88, places=2)
+        self.assertAlmostEqual(line.net_pay, 13280.12, places=2)
+
+    def test_paye_excluded_addition_still_counts_for_nis_and_health(self):
+        _, line, earning = self.make_pay()
+        earning.exclude_from_paye = True
+        self.assertEqual(line.gross_pay, 9500)
+        self.assertEqual(line.paye_amount, 0)
+        self.assertEqual(line.employee_nis_amount, 488)
+        self.assertEqual(line.health_surcharge_amount, 33)
+        earning.nis_applicable = False
+        self.assertEqual(line.employee_nis_amount, 0)
+        self.assertEqual(line.health_surcharge_amount, 33)
+
+    def test_td1_caps_credits_and_zero_allocated_allowance(self):
+        _, line, _ = self.make_pay(amount=20000)
+        self.profile(td1_approved=True, td1_effective_date='2026-01-01', td1_expiry_date='2026-12-31',
+                     approved_pension_annuity_annual=60000, approved_other_deductions_annual=12000,
+                     approved_tax_credits_annual=2400)
+        # Pension plus NIS capped jointly: (240000-90000-60000-12000)*.25-2400.
+        self.assertAlmostEqual(line.paye_amount, 1425, places=2)
+        self.profile(use_personal_allowance_override=True, personal_allowance_override=0)
+        self.assertAlmostEqual(line.paye_amount, 3300, places=2)
+        self.profile(personal_allowance_override=45000)
+        self.assertAlmostEqual(line.paye_amount, 2362.50, places=2)
+
+    def test_td1_dates_are_inclusive_and_unconfirmed_relief_is_ignored(self):
+        _, line, _ = self.make_pay()
+        profile = self.profile(td1_approved=True, td1_effective_date='2026-01-31',
+                               td1_expiry_date='2026-01-31', approved_other_deductions_annual=12000)
+        self.assertAlmostEqual(line.paye_amount, 157.48, places=2)
+        profile.td1_approved = False
+        self.assertAlmostEqual(line.paye_amount, 407.48, places=2)
+        self.assertIn('td1_not_current', {i['code'] for i in line._get_attention_items()})
+        profile.write({'td1_approved': True, 'td1_effective_date': '2025-01-01', 'td1_expiry_date': '2025-12-31'})
+        self.assertAlmostEqual(line.paye_amount, 407.48, places=2)
+
+    def test_nonresident_does_not_receive_default_personal_allowance(self):
+        _, line, _ = self.make_pay()
+        self.profile(resident=False)
+        self.assertAlmostEqual(line.paye_amount, 2282.48, places=2)
+
+    def test_opening_ytd_is_used_only_in_matching_year(self):
+        _, line, _ = self.make_pay(start='2026-06-01', end='2026-06-30')
+        profile = self.profile(opening_ytd_year=2026, opening_period_count=5,
+                               opening_taxable_earnings=47500, opening_employee_nis=2562,
+                               opening_paye=2037.40, opening_health_surcharge=173.25)
+        self.assertEqual(line.employee_nis_amount, 610)
+        self.assertEqual(line.health_surcharge_amount, 41.25)
+        self.assertAlmostEqual(line.paye_amount, 407.49, places=2)
+        self.assertAlmostEqual(line.net_pay, 8441.26, places=2)
+        profile.opening_ytd_year = 2025
+        self.assertEqual(line._get_ytd_values()['taxable'], 0)
+        self.assertEqual(line.paye_amount, 0)
+
+    def test_missing_or_transition_birth_date_is_not_silently_approved(self):
+        _, line, _ = self.make_pay()
+        for birthday, code in [(False, 'missing_birth_date'), ('1966-01-20', 'statutory_age_transition'),
+                               ('2027-01-01', 'invalid_birth_date')]:
+            self.employee.birthday = birthday
+            self.assertIn(code, {i['code'] for i in line._get_attention_items()})
+            with self.assertRaises(UserError):
+                line.action_mark_reviewed()
+
+    def test_low_nis_pay_requires_insurability_check(self):
+        _, line, _ = self.make_pay(amount=800)
+        self.assertIn('nis_below_class_one', {i['code'] for i in line._get_attention_items()})
+
+    def test_off_cycle_and_cross_year_are_visible_before_approval(self):
+        _, line, _ = self.make_pay(frequency='off_cycle')
+        self.assertIn('off_cycle_allocation', {i['code'] for i in line._get_attention_items()})
+        run, line, _ = self.make_pay()
+        run.payment_date = '2027-01-03'
+        self.assertIn('cross_year_payroll', {i['code'] for i in line._get_attention_items()})

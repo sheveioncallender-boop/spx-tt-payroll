@@ -19,6 +19,7 @@
                             <field name="td1_approved"/>
                             <field name="td1_effective_date" invisible="not td1_approved"/>
                             <field name="td1_expiry_date" invisible="not td1_approved"/>
+                            <field name="use_personal_allowance_override"/>
                             <field name="personal_allowance_override" widget="monetary"/>
                             <field name="approved_pension_annuity_annual" widget="monetary"/>
                             <field name="approved_other_deductions_annual" widget="monetary"/>

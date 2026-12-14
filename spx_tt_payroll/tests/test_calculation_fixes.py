@@ -17,7 +17,7 @@ class TestCalculationFixes(TransactionCase):
         cls.manager.group_ids |= cls.env.ref("spx_tt_payroll.group_tt_payroll_manager")
         cls.employee = cls.env["hr.employee"].create({
             "name": "TT Native Attendance Test", "company_id": cls.env.company.id,
-            "tt_payroll_status": "active", "tt_pay_type": "monthly", "tt_monthly_salary": 9500,
+            "birthday": "1980-01-01", "tt_payroll_status": "active", "tt_pay_type": "monthly", "tt_monthly_salary": 9500,
             "tt_pay_frequency_id": cls.monthly.id, "tt_payment_method": "cash",
             "tt_bir_number": "TEST-BIR", "tt_nis_number": "TEST-NIS",
         })
@@ -388,7 +388,7 @@ class TestCalculationFixes(TransactionCase):
         run, line = self.new_run()
         other = self.env["hr.employee"].create({
             "name": "Default injection test", "company_id": self.env.company.id,
-            "tt_payroll_status": "active", "tt_pay_type": "monthly",
+            "birthday": "1980-01-01", "tt_payroll_status": "active", "tt_pay_type": "monthly",
             "tt_monthly_salary": 9500, "tt_pay_frequency_id": self.monthly.id,
         })
         created = self.env["spx.tt.payroll.run.employee"].with_context(

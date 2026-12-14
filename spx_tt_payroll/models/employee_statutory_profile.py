@@ -37,10 +37,14 @@ class TTEmployeeStatutoryProfile(models.Model):
     td1_approved = fields.Boolean(string="TD1 Confirmed")
     td1_effective_date = fields.Date(string="TD1 Effective Date")
     td1_expiry_date = fields.Date(string="TD1 Expiry Date")
+    use_personal_allowance_override = fields.Boolean(
+        string="Use TD1 Personal Allowance",
+        help="Use the allowance allocated to this employment on the current TD1 certificate, including zero. Existing positive overrides continue to apply.",
+    )
     personal_allowance_override = fields.Monetary(
         string="Annual Personal Allowance Override",
         currency_field="currency_id",
-        help="Leave at zero to use the statutory allowance for the payroll year.",
+        help="Annual allowance allocated to this employment. Enable Use TD1 Personal Allowance to apply an explicit zero; otherwise zero uses the statutory default.",
     )
     approved_pension_annuity_annual = fields.Monetary(
         string="Approved Annual Pension / Annuity",

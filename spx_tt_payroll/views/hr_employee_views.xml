@@ -181,6 +181,7 @@
                                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                                 </group>
                                 <group string="NIS and Health Surcharge">
+                                    <field name="birthday"/>
                                     <field name="tt_nis_number" invisible="tt_nis_exempt"/>
                                     <field name="tt_nis_exempt"/>
                                     <field name="tt_health_surcharge_exempt"/>

@@ -12,7 +12,7 @@ class TestTTPayrollRun(TransactionCase):
             {
                 "name": "Payroll Run Test Employee",
                 "company_id": cls.env.company.id,
-                "tt_payroll_status": "active",
+                "birthday": "1980-01-01", "tt_payroll_status": "active",
                 "tt_pay_type": "monthly",
                 "tt_pay_frequency_id": cls.monthly.id,
                 "tt_monthly_salary": 9500.0,
@@ -140,7 +140,7 @@ class TestTTPayrollRun(TransactionCase):
             {
                 "name": name,
                 "company_id": self.env.company.id,
-                "tt_payroll_status": "active",
+                "birthday": "1980-01-01", "tt_payroll_status": "active",
                 "tt_pay_type": "monthly",
                 "tt_pay_frequency_id": self.monthly.id,
                 "tt_monthly_salary": 9500.0,
