@@ -4,13 +4,13 @@ import base64
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.exceptions import UserError, ValidationError, AccessError
-from .test_statutory_validation import TestStatutoryValidation
+from . import test_statutory_validation as statutory_cases
 
 
 @tagged('post_install', '-at_install')
 class TestStatutoryResolution(TransactionCase):
-    make_pay = TestStatutoryValidation.make_pay
-    profile = TestStatutoryValidation.profile
+    make_pay = statutory_cases.TestStatutoryValidation.make_pay
+    profile = statutory_cases.TestStatutoryValidation.profile
 
     @classmethod
     def setUpClass(cls):
@@ -145,3 +145,60 @@ class TestStatutoryResolution(TransactionCase):
         self.assertNotIn('irregular_payment_calendar',self.codes(line))
         # Dec 2026 four weeks + Jan-Nov 2027 forty-eight weeks.
         self.assertAlmostEqual(line.paye_amount,(114000-90000-(488+48*144.6)*.7)*.25/12,places=2)
+
+    def test_determination_approval_locks_amounts_and_evidence(self):
+        self.employee.birthday='1966-01-20'
+        run,line,_=self.make_pay()
+        line.attendance_review_note='Synthetic zero clockings checked; fixture earnings entered separately.'
+        line.action_confirm_attendance(); run.action_calculate()
+        self.direction(line).action_apply()
+        self.assertFalse(self.codes(line))
+        line._calculate_statutory_items()
+        self.assertTrue(line._current_statutory_direction())
+        line.action_mark_reviewed(); run.action_approve()
+        saved=(line.paye_amount,line.employee_nis_amount,line.health_surcharge_amount,line.net_pay)
+        self.assertEqual(run.state,'approved')
+        self.assertEqual(saved,(500,488,24.75,8487.25))
+        self.profile(paye_exempt=True)
+        self.assertEqual(saved,(line.paye_amount,line.employee_nis_amount,line.health_surcharge_amount,line.net_pay))
+        with self.assertRaises(UserError): self.direction(line).action_apply()
+        with self.assertRaises(UserError): self.direction(line).action_use_automatic()
+
+    def test_restore_automatic_keeps_evidence_and_restores_checks(self):
+        self.employee.birthday='1966-01-20'
+        _,line,_=self.make_pay()
+        wizard=self.direction(line); wizard.action_apply()
+        original=line.statutory_direction_id
+        wizard.action_use_automatic()
+        self.assertFalse(line.statutory_direction_id)
+        self.assertEqual(line.statutory_direction_ids,original)
+        self.assertIn('statutory_age_transition',self.codes(line))
+
+    def test_changed_ytd_expires_determination(self):
+        self.employee.birthday='1966-02-20'
+        _,line,_=self.make_pay(start='2026-02-01',end='2026-02-28')
+        self.direction(line).action_apply()
+        self.profile(opening_ytd_year=2026,opening_ytd_date='2026-01-31',
+                     opening_taxable_earnings=9500,opening_paye=400)
+        self.assertFalse(line._current_statutory_direction())
+        self.assertIn('statutory_direction_stale',self.codes(line))
+
+    def test_full_year_monthly_arrears_reconciles_and_preserves_history(self):
+        from calendar import monthrange
+        from datetime import date
+        records=self.env['spx.tt.payroll.run.employee']
+        first_snapshot=None
+        for payment_month in range(1,13):
+            year,month=(2026,12) if payment_month == 1 else (2027,payment_month-1)
+            run,line,_=self.make_pay(start=date(year,month,1),end=date(year,month,monthrange(year,month)[1]))
+            run.payment_date=date(2027,payment_month,5)
+            line.attendance_review_note='Synthetic annual arrears fixture: manual test earnings, no clockings.'
+            line.action_confirm_attendance(); run.action_calculate()
+            self.assertFalse(self.codes(line))
+            line.action_mark_reviewed(); run.action_approve()
+            records |= line
+            if first_snapshot is None: first_snapshot=line._payslip_summary_values()
+        self.assertEqual(sum(records.mapped('gross_pay')),114000)
+        self.assertAlmostEqual(sum(records.mapped('employee_nis_amount')),7428.80,places=2)
+        self.assertAlmostEqual(sum(records.mapped('paye_amount')),4699.96,places=2)
+        self.assertEqual(records[0]._payslip_summary_values(),first_snapshot)

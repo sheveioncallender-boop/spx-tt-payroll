@@ -78,14 +78,14 @@ class PayrollStatutoryDirection(models.Model):
         self.ensure_one()
         profile = self._get_statutory_profile()
         values = {
-            'employee': self.employee_id.read(['birthday', 'write_date'])[0],
+            'employee': self.employee_id.read(['birthday'])[0],
             'run': self.run_id.read(['date_start', 'date_end', 'payment_date', 'pay_frequency_id', 'company_id'])[0],
-            'profile': profile.read()[0] if profile else {},
+            'profile': {k:v for k,v in profile.read()[0].items() if k not in ('write_date','write_uid','create_date','create_uid','display_name','notes')} if profile else {},
             'calculation': self.read(['payable_hours', 'scheduled_hours', 'actual_worked_hours',
                 'paid_leave_hours', 'unpaid_leave_hours', 'attendance_adjustment_hours',
                 'nis_exempt', 'health_surcharge_exempt', 'pay_basis', 'salary_amount', 'hourly_rate'])[0],
             'items': self.item_line_ids.filtered(lambda item: item.statutory_code == 'none').read([
-                'category', 'amount', 'exclude_from_paye', 'nis_applicable', 'one_off', 'write_date']),
+                'category', 'amount', 'exclude_from_paye', 'nis_applicable', 'one_off']),
             'ytd': self._get_ytd_values(),
             'allocations': self.run_id._completed_allocation_runs().ids,
         }

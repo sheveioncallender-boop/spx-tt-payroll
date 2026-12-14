@@ -1,5 +1,5 @@
 from odoo import api, fields, models, _
-from odoo.exceptions import ValidationError
+from odoo.exceptions import ValidationError, AccessError
 
 
 class TTEmployeeStatutoryProfile(models.Model):
@@ -81,6 +81,21 @@ class TTEmployeeStatutoryProfile(models.Model):
     nis_treatment_to = fields.Date(string='Last Contribution Sunday')
     nis_treatment_reference = fields.Char(string='NIB / Coverage Reference',
         help='Record the evidence establishing insurability, apprenticeship or NIB benefit receipt. Ordinary Odoo leave approval alone does not establish NIB benefit receipt.')
+
+    def _check_nis_treatment_access(self, values):
+        if (set(values) & {'nis_special_treatment', 'nis_treatment_from', 'nis_treatment_to', 'nis_treatment_reference'}
+                and not self.env.user.has_group('spx_tt_payroll.group_tt_payroll_manager')):
+            raise AccessError(_('Only a Payroll Manager can confirm special NIS coverage.'))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for values in vals_list:
+            self._check_nis_treatment_access(values)
+        return super().create(vals_list)
+
+    def write(self, values):
+        self._check_nis_treatment_access(values)
+        return super().write(values)
 
     @api.constrains('nis_special_treatment', 'nis_treatment_from', 'nis_treatment_to', 'nis_treatment_reference')
     def _check_nis_treatment(self):

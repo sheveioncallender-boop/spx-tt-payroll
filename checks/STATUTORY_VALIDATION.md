@@ -1,8 +1,58 @@
-# Statutory validation — v19.0.1.9.5
+# Statutory validation — v19.0.1.9.6
 
 This release expands regression coverage. Passing tests demonstrate the listed
 scenarios; they do not certify every employment arrangement or future tax year.
 Reports remain a separate phase.
+
+## v1.9.6 supported treatments and documented exceptions
+
+This section supersedes historical blanket restrictions below. It does **not**
+claim all statutory situations are automatically calculated or certified.
+
+- Complete monthly and semi-monthly earnings periods can be paid within the
+  current or following regular pay period. PAYE forecasts follow remaining
+  payment slots; projected NIS ends at the last earnings period paid in that
+  income year. December 2026 earnings paid in January 2027 are supported.
+  Longer arrears and irregular periods still require a determination.
+- A manager can record dated, referenced NIS coverage: insurable low earnings
+  at Class I, confirmed non-insurable low earnings, unpaid apprentices (employer
+  $1 per contribution week), or full NIB benefit-credit weeks (no employee or
+  employer NIS for those credited weeks). Reference and complete Monday–Sunday
+  coverage are required. Normal contributions resume outside the dates. Low-pay
+  non-insurability does not exempt earnings above the normal threshold.
+- Benefit credit is a payroll statutory fact, not a duplicate leave request.
+  Native Odoo Time Off remains authoritative for leave approval and payable hours.
+  Its approval alone does not prove receipt of a NIB benefit.
+- **Record Statutory Determination** is a manager-only, evidence-backed route for
+  the unresolved age-transition, pensioner, non-resident, partial-week,
+  unsupported-date and irregular-calendar calculations. The manager records all
+  four final statutory amounts, supporting document, reference and calculation
+  basis. This is externally checked input, not an automatic legal determination.
+- The determination is bound to the employee, period, earnings, hours, statutory
+  profile and YTD values. Changed inputs invalidate it and restore the review
+  block. Supporting evidence, previous determinations and audit records cannot
+  be edited or deleted. Restoring automatic calculation retains the evidence.
+- Attendance confirmation, missing identity/banking data, negative net pay,
+  overlapping/later completed payments, review and approved-history locks cannot
+  be bypassed by a statutory determination. No tax refund or historical amendment
+  is inferred from a positive-payment determination.
+
+The broader requested coverage remains incomplete for automatic birthday-week
+allocation, new pensioner policy without confirmed entitlement, negative refunds,
+and reinstatement/backdated contribution adjustments. Those cases must not be
+represented as fully implemented. An adviser/authority determination can supply
+final positive-payment deductions where the evidence supports them; it is not a
+replacement for a dedicated historical correction ledger or statutory reporting.
+
+Primary references for the added coverage:
+- Registration / low-earnings eligibility, including the registration-date caveat:
+  https://www.nibtt.net/Registration_09/registration%282%29.html
+- NIB benefit-credit weeks and contribution periods:
+  https://www.nibtt.net/Registration_09/emp_contribution_2.html
+- Unpaid-apprentice contribution:
+  https://www.nibtt.net/Contribution_Rates/rates.html
+- PAYE payment-year reporting:
+  https://www.ird.gov.tt/PAYE/AnnualReturn
 
 ## Primary sources checked 14 December 2026
 

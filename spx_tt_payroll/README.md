@@ -110,3 +110,18 @@ before-and-after audit history. Direct editing of approved adjustment hours is b
 - Current Payroll, Attention, Employees, Attendance & Time Off, Statutory Deductions, Payroll Cost, Payments, Payslips, Reports, and Recent Runs cards.
 - Every card opens the related filtered Odoo records.
 - Responsive three-column desktop, two-column tablet, and one-column mobile layout.
+
+
+## v1.9.6 — special statutory treatment
+
+Complete monthly/half-monthly payroll paid within the following pay period now
+uses a dated contribution forecast. Special NIS coverage is recorded with dates
+and a supporting reference in the existing employee statutory settings.
+
+For exceptions needing an external determination, a Payroll Manager can select
+**Record Statutory Determination** from Review Items or the employee calculation.
+Attach the supporting BIR/NIB direction or checked adviser calculation and enter
+all four final deductions/contributions for this payment. Evidence is retained;
+changed inputs require a new determination. Native attendance confirmation and
+approved-history protections still apply. This route is **not** automatic
+statutory certification. See `checks/STATUTORY_VALIDATION.md` for remaining scope.
