@@ -1,6 +1,6 @@
 """Supplementary payments use completed periods without duplicating clockings."""
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, Form
 from odoo.exceptions import UserError, ValidationError
 
 
@@ -169,3 +169,13 @@ class TestPayrollSupplement(TransactionCase):
             'employee_id':self.employee.id,'retirement_pension_recipient':True})
         self.assertIn('supplement_status_change',{i['code'] for i in line._get_attention_items()})
         with self.assertRaises(UserError): line.action_mark_reviewed()
+
+    def test_additional_payment_form_exposes_reference_and_reason_before_save(self):
+        base,_=self.regular()
+        action=base.action_create_supplement()
+        with Form(self.env['spx.tt.payroll.run'].with_context(action['context'])) as form:
+            self.assertTrue(form.is_off_cycle)
+            self.assertEqual(form.regular_run_id,base)
+            form.supplement_reason='Native form regression fixture'
+        self.assertEqual(form.record.regular_run_id,base)
+        self.assertEqual(form.record.employee_line_ids.payable_hours,0)

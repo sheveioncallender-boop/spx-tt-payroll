@@ -23,10 +23,16 @@ class PayrollSupplement(models.Model):
         domain="[('company_id', '=', company_id), ('state', 'in', ['approved', 'paid']), ('pay_frequency_id.code', '!=', 'OFF_CYCLE')]")
     supplement_reason = fields.Text(string='Reason for Additional Payment', copy=False, tracking=True)
 
-    @api.depends('pay_frequency_id.code')
+    @api.depends('pay_frequency_id', 'pay_frequency_id.code')
     def _compute_is_off_cycle(self):
         for run in self:
             run.is_off_cycle = run.pay_frequency_id.code == 'OFF_CYCLE'
+
+    @api.onchange('pay_frequency_id')
+    def _onchange_supplement_type(self):
+        # Unsaved forms must expose the reference and reason immediately,
+        # including when the frequency arrives through action defaults.
+        self._compute_is_off_cycle()
 
     @api.onchange('regular_run_id')
     def _onchange_regular_run(self):
