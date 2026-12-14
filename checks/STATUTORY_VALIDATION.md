@@ -35,16 +35,43 @@ claim all statutory situations are automatically calculated or certified.
 - Attendance confirmation, missing identity/banking data, negative net pay,
   overlapping/later completed payments, review and approved-history locks cannot
   be bypassed by a statutory determination. No tax refund or historical amendment
-  is inferred from a positive-payment determination.
+  is inferred from an ordinary calculation.
 
-The broader requested coverage remains incomplete for automatic birthday-week
-allocation, new pensioner policy without confirmed entitlement, negative refunds,
-and reinstatement/backdated contribution adjustments. Those cases must not be
-represented as fully implemented. An adviser/authority determination can supply
-final positive-payment deductions where the evidence supports them; it is not a
-replacement for a dedicated historical correction ledger or statutory reporting.
+Age-transition calculations now use dated contribution weeks for current amounts
+and future NIS relief. Monday birthdays are unambiguous and automatic. A midweek
+birthday needs a manager-recorded NIB/BIR effective-week confirmation and reference;
+the configured week must be the birthday week or the following week. Changes to the
+employee's native birthday invalidate incompatible confirmations. NIS and Health
+Surcharge confirmations are separate because they have different age thresholds.
+
+For 2027 pensioner employment, a current referenced BIR/TD1 certificate explicitly
+allocating the personal allowance enables normal automatic PAYE. No proposed
+102,000 allowance is inferred. Non-residents can use standard employment PAYE
+without resident relief only after a current referenced ITU confirmation is
+recorded. Other instructions can use a documented per-payment determination.
+
+The prior official NIS schedule effective September 5, 2016 is also loaded, so
+contribution weeks in late December 2025 paid in January 2026 use the prior rates.
+Native employment start/end dates flag partial employment periods for an evidenced
+contribution allocation without replacing Odoo contracts, Attendance or Time Off.
+
+Documented same-year statutory refunds and contribution corrections link to an
+original paid employee calculation, retained unchanged. Negative amounts require
+that link; each refund is limited to the original statutory amount less earlier
+approved refunds linked to it. Company, employee, currency, year and payment-date
+checks apply. Zero-gross supplementary refunds are permitted only with a current
+documented correction and non-negative net pay. No bank transaction is initiated.
+
+Automatic midweek birthday allocation without authority confirmation, new
+pensioner policy without confirmed entitlement, and prior-year amendments remain
+outside the automatically validated scope. Backdated contribution corrections
+use documented amounts and retain the original-period link; statutory reporting
+must use that link when the reporting phase is implemented. Employer certificates,
+ITU decisions and NIB benefit records cannot be fabricated by the software.
 
 Primary references for the added coverage:
+- Prior NIS schedule: https://www.nibtt.net/Contribution_Rates/cont_Sept05_2016.htm
+- Non-resident confirmation: https://www.ird.gov.tt/international-tax
 - Registration / low-earnings eligibility, including the registration-date caveat:
   https://www.nibtt.net/Registration_09/registration%282%29.html
 - NIB benefit-credit weeks and contribution periods:

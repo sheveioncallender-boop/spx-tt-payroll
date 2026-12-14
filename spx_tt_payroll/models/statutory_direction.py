@@ -19,7 +19,7 @@ RESOLVABLE = frozenset({
     'irregular_payment_calendar', 'unsupported_statutory_year', 'pensioner_2027_policy',
     'nis_partial_week', 'unsupported_nis_date', 'nonresident_tax_review',
     'statutory_age_transition', 'nis_forecast_age_transition', 'cross_year_payroll',
-    'nis_below_class_one',
+    'nis_below_class_one', 'partial_employment_period',
 })
 
 
@@ -39,6 +39,7 @@ class StatutoryDirection(models.Model):
     confirmed_at = fields.Datetime(required=True)
     fingerprint = fields.Char(required=True)
     resolved_codes = fields.Json(required=True)
+    correction_of_id = fields.Many2one('spx.tt.payroll.run.employee', string='Original Paid Calculation', ondelete='restrict')
     paye = fields.Monetary(required=True)
     employee_nis = fields.Monetary(required=True)
     employer_nis = fields.Monetary(required=True)
@@ -62,7 +63,6 @@ class PayrollStatutoryDirection(models.Model):
     statutory_direction_id = fields.Many2one('spx.tt.payroll.statutory.direction', readonly=True,
                                              copy=False, ondelete='restrict')
     statutory_direction_ids = fields.One2many('spx.tt.payroll.statutory.direction', 'run_employee_id', readonly=True)
-
     def write(self, vals):
         if set(vals) & {'statutory_direction_id', 'statutory_direction_ids'}:
             if self.env.context.get('tt_statutory_direction') is not _DIRECTION:
@@ -78,7 +78,7 @@ class PayrollStatutoryDirection(models.Model):
         self.ensure_one()
         profile = self._get_statutory_profile()
         values = {
-            'employee': self.employee_id.read(['birthday'])[0],
+            'employee': self.employee_id.read([field for field in ('birthday', 'contract_date_start', 'contract_date_end') if field in self.employee_id._fields])[0],
             'run': self.run_id.read(['date_start', 'date_end', 'payment_date', 'pay_frequency_id', 'company_id'])[0],
             'profile': {k:v for k,v in profile.read()[0].items() if k not in ('write_date','write_uid','create_date','create_uid','display_name','notes')} if profile else {},
             'calculation': self.read(['payable_hours', 'scheduled_hours', 'actual_worked_hours',
@@ -129,6 +129,9 @@ class PayrollStatutoryDirection(models.Model):
         direction = self._current_statutory_direction()
         if direction:
             codes = set(direction.resolved_codes or []) & RESOLVABLE
+            if (direction.correction_of_id and self.is_off_cycle and self.net_pay >= 0
+                    and any(direction[code] != 0 for code in AMOUNTS)):
+                codes.add('supplement_amount')
             return [item for item in items if item['code'] not in codes]
         return items + [dict(code='statutory_direction_stale', title=_('Statutory determination needs a fresh review'),
             detail=_('Payroll inputs or year-to-date figures changed after the documented determination. Record updated evidence and amounts before review.'),
@@ -154,6 +157,8 @@ class StatutoryDirectionWizard(models.TransientModel):
     evidence = fields.Binary(string='Supporting Document', attachment=False)
     evidence_name = fields.Char()
     confirmed = fields.Boolean(string='I checked these amounts and the supporting determination for this employee and payment')
+    correction_of_id = fields.Many2one('spx.tt.payroll.run.employee', string='Original Paid Calculation',
+        help='Required for a documented refund or backdated contribution correction. The original paid payroll stays unchanged. Only the same employee, company and payment year are supported.')
     paye = fields.Monetary(string='PAYE', required=True)
     employee_nis = fields.Monetary(string='Employee NIS', required=True)
     employer_nis = fields.Monetary(string='Employer NIS', required=True)
@@ -176,20 +181,41 @@ class StatutoryDirectionWizard(models.TransientModel):
         if not document or len(document) > 5 * 1024 * 1024:
             raise ValidationError(_('Attach a supporting document up to 5 MB.'))
         amounts = {code: self[code] for code in AMOUNTS}
-        if any(not math.isfinite(value) or value < 0 for value in amounts.values()):
-            raise ValidationError(_('Use non-negative statutory amounts. Refunds require a separate reconciled correction.'))
+        if any(not math.isfinite(value) for value in amounts.values()):
+            raise ValidationError(_('Enter valid statutory amounts.'))
+        original = self.correction_of_id
+        if any(value < 0 for value in amounts.values()) and not original:
+            raise ValidationError(_('Link the original paid calculation for a documented statutory refund.'))
+        if original:
+            original.check_access('read')
+            if (original == line or original.run_state != 'paid' or original.review_state in ('on_hold','excluded')
+                    or original.employee_id != line.employee_id or original.company_id != line.company_id
+                    or original.currency_id != line.currency_id
+                    or original.run_id.payroll_year != line.run_id.payroll_year
+                    or original.run_id.payment_date > line.run_id.payment_date):
+                raise ValidationError(_('Choose an earlier paid calculation for this employee, company and payment year.'))
+            prior_corrections = self.env['spx.tt.payroll.statutory.direction'].search([
+                ('correction_of_id','=',original.id), ('run_employee_id','!=',line.id),
+                ('run_employee_id.run_id.state','in',['approved','paid']),
+                ('run_employee_id.review_state','not in',['on_hold','excluded']),
+            ]).filtered(lambda record: record.run_employee_id.statutory_direction_id == record)
+            for code, value in amounts.items():
+                available = getattr(original, code + '_amount') + sum(min(0, record[code]) for record in prior_corrections)
+                if value < 0 and line.currency_id.compare_amounts(-value, available) > 0:
+                    raise ValidationError(_('The %s refund exceeds the original amount less earlier recorded refunds.') % code.replace('_',' ').upper())
         if sum(amounts[code] for code in ('paye', 'employee_nis', 'health_surcharge')) > line.gross_pay:
             raise ValidationError(_('Employee statutory deductions cannot exceed gross pay.'))
         issues = super(PayrollStatutoryDirection, line)._get_attention_items()
         codes = sorted({item['code'] for item in issues} & RESOLVABLE)
-        if not codes and not line.statutory_direction_id:
+        if not codes and not line.statutory_direction_id and not original:
             raise UserError(_('No exceptional statutory issue needs a determination. Use the automatic calculation.'))
         before = {code: getattr(line, code + '_amount') for code in AMOUNTS}
         record = self.env['spx.tt.payroll.statutory.direction'].sudo().with_context(tt_statutory_direction=_DIRECTION).create({
             'run_employee_id': line.id, 'reference': self.reference.strip(), 'reason': self.reason.strip(),
             'evidence': self.evidence, 'evidence_name': self.evidence_name,
             'confirmed_by': self.env.user.id, 'confirmed_at': fields.Datetime.now(),
-            'fingerprint': line._statutory_input_fingerprint(), 'resolved_codes': codes,
+            'fingerprint': line._statutory_input_fingerprint(), 'resolved_codes': codes or ['documented_correction'],
+            'correction_of_id': original.id,
             **{code: line.currency_id.round(value) for code, value in amounts.items()},
         })
         line.with_context(tt_statutory_direction=_DIRECTION).write({'statutory_direction_id': record.id})
@@ -197,7 +223,8 @@ class StatutoryDirectionWizard(models.TransientModel):
         line._compute_issues_and_status()
         line.run_id._record_change(_('Statutory determination recorded'),
             dict(before=before, after=amounts, reference=record.reference,
-                 determination_id=record.id, resolved_codes=codes), line.employee_id.name)
+                 determination_id=record.id, original_paid_calculation=original.id,
+                 resolved_codes=codes), line.employee_id.name)
         return {'type': 'ir.actions.client', 'tag': 'reload'}
 
     def action_use_automatic(self):

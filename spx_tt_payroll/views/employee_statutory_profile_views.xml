@@ -15,6 +15,7 @@
                     <group>
                         <group string="PAYE and TD1">
                             <field name="resident"/>
+                            <field name="nonresident_paye_confirmed" invisible="resident"/>
                             <field name="paye_exempt"/>
                             <field name="td1_approved"/>
                             <field name="td1_reference" invisible="not td1_approved"/>

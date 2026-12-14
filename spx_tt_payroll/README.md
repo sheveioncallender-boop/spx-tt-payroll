@@ -125,3 +125,13 @@ all four final deductions/contributions for this payment. Evidence is retained;
 changed inputs require a new determination. Native attendance confirmation and
 approved-history protections still apply. This route is **not** automatic
 statutory certification. See `checks/STATUTORY_VALIDATION.md` for remaining scope.
+
+Age changes use dated contribution weeks, including future PAYE relief. Monday
+birthdays are automatic; midweek changes use the manager's recorded NIB/BIR week
+confirmation. Referenced current BIR/TD1 allocations support pensioner employment;
+referenced ITU confirmation supports standard non-resident employment PAYE.
+
+Documented refunds and contribution corrections can link to the original paid
+calculation in the same payment year. Refunds cannot exceed the original charge
+less earlier approved refunds. Original paid payslips remain unchanged. Prior-year
+amendments are not automatically processed.

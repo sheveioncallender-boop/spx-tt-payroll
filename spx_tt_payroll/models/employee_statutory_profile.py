@@ -36,6 +36,8 @@ class TTEmployeeStatutoryProfile(models.Model):
     paye_exempt = fields.Boolean(string="PAYE Exempt")
     td1_approved = fields.Boolean(string="TD1 Confirmed")
     td1_reference = fields.Char(string="BIR / TD1 Certificate Reference")
+    nonresident_paye_confirmed = fields.Boolean(string='ITU Confirmed Standard Employment PAYE',
+        help='Use only when the IRD International Tax Unit has confirmed standard employment PAYE without resident allowances/reliefs. Record its reference and effective dates. Other treaty or special instructions require a per-payment determination.')
     td1_effective_date = fields.Date(string="TD1 Effective Date")
     td1_expiry_date = fields.Date(string="TD1 Expiry Date")
     use_personal_allowance_override = fields.Boolean(
@@ -91,9 +93,10 @@ class TTEmployeeStatutoryProfile(models.Model):
 
     def _check_nis_treatment_access(self, values):
         if (set(values) & {'nis_special_treatment', 'nis_treatment_from', 'nis_treatment_to', 'nis_treatment_reference',
-                          'nis_age_16_week', 'nis_age_65_week', 'health_age_16_week', 'health_age_60_week', 'age_treatment_reference'}
+                          'nis_age_16_week', 'nis_age_65_week', 'health_age_16_week', 'health_age_60_week', 'age_treatment_reference',
+                          'nonresident_paye_confirmed'}
                 and not self.env.user.has_group('spx_tt_payroll.group_tt_payroll_manager')):
-            raise AccessError(_('Only a Payroll Manager can confirm special NIS coverage.'))
+            raise AccessError(_('Only a Payroll Manager can confirm special statutory treatment.'))
 
     @api.model_create_multi
     def create(self, vals_list):

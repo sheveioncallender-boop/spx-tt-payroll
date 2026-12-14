@@ -1050,10 +1050,21 @@ class TTPayrollRunEmployee(models.Model):
             add("td1_not_current", _("TD1 adjustments need confirmation"),
                 _("Confirm the TD1 and its dates, or remove unused adjustments. They have not reduced PAYE."),
                 "statutory_profile", _("Open Statutory Details"), 46)
-        if profile and not profile.resident:
+        if (profile and not profile.resident and not (
+                profile.nonresident_paye_confirmed and td1_is_current(profile, payment_date)
+                and (profile.td1_reference or '').strip()
+                and not any((profile.personal_allowance_override, profile.approved_pension_annuity_annual,
+                             profile.approved_other_deductions_annual, profile.approved_tax_credits_annual)))):
             add("nonresident_tax_review", _("Non-resident tax treatment needs confirmation"),
                 _("IRD requires non-resident tax liability to be evaluated by its International Tax Unit. Resident-only deductions have not reduced this draft PAYE. This build cannot approve a non-resident payroll until that treatment is validated."),
                 "statutory_profile", _("Open Statutory Details"), 47)
+        employment_start = getattr(self.employee_id, 'contract_date_start', False)
+        employment_end = getattr(self.employee_id, 'contract_date_end', False)
+        if ((employment_start and self.run_id.date_start < employment_start <= self.run_id.date_end)
+                or (employment_end and self.run_id.date_start <= employment_end < self.run_id.date_end)):
+            add('partial_employment_period', _('Employment starts or ends during this payroll'),
+                _('Native Odoo employment dates identify a partial period. Confirm the contribution allocation for the joining or leaving weeks.'),
+                'statutory_profile', _('Open Statutory Details'), 49)
         birthday = self.employee_id.birthday
         if not birthday:
             add("missing_birth_date", _("Date of birth is needed for statutory checks"),

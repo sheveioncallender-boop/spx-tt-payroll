@@ -5,6 +5,7 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.exceptions import UserError, ValidationError, AccessError
 from . import test_statutory_validation as statutory_cases
+from . import test_supplement as supplement_cases
 
 
 @tagged('post_install', '-at_install')
@@ -277,3 +278,56 @@ class TestStatutoryResolution(TransactionCase):
         self.assertAlmostEqual(line.employer_nis_amount,86.76,places=2)
         profile.td1_reference=False
         self.assertIn('pensioner_2027_policy',self.codes(line))
+
+    def test_nonresident_confirmed_standard_treatment_expires(self):
+        profile=self.profile(resident=False,nonresident_paye_confirmed=True,
+            td1_approved=True,td1_effective_date='2026-01-01',td1_expiry_date='2026-12-31',td1_reference='SYNTHETIC ITU instruction')
+        _,line,_=self.make_pay()
+        self.assertNotIn('nonresident_tax_review',self.codes(line))
+        self.assertEqual(line.paye_amount,2375)
+        profile.approved_other_deductions_annual=1000
+        self.assertIn('nonresident_tax_review',self.codes(line))
+        profile.write(dict(approved_other_deductions_annual=0,td1_expiry_date='2026-01-15'))
+        self.assertIn('nonresident_tax_review',self.codes(line))
+
+    def test_native_joining_date_requires_partial_contribution_allocation(self):
+        self.employee.contract_date_start='2026-01-20'
+        _,line,_=self.make_pay()
+        self.assertIn('partial_employment_period',self.codes(line))
+        self.direction(line).action_apply()
+        self.assertNotIn('partial_employment_period',self.codes(line))
+        self.assertEqual(self.employee.contract_date_start.isoformat(),'2026-01-20')
+
+    def test_documented_refund_preserves_paid_pay_and_prevents_double_refund(self):
+        base,original=supplement_cases.TestPayrollSupplement.regular(self)
+        base.action_mark_paid()
+        saved=original._payslip_summary_values()
+        run,line,_=supplement_cases.TestPayrollSupplement.supplement(self,base,amount=0)
+        self.direction(line,correction_of_id=original.id,paye=-100,
+                       employee_nis=0,employer_nis=0,health_surcharge=0).action_apply()
+        self.assertEqual(line.net_pay,100)
+        supplement_cases.TestPayrollSupplement.complete(self,run,line)
+        self.assertEqual(original._payslip_summary_values(),saved)
+        self.assertAlmostEqual(line._get_ytd_values(include_current=True)['paye'],307.48,places=2)
+        _,second,_=supplement_cases.TestPayrollSupplement.supplement(self,base,amount=0)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            self.direction(second,correction_of_id=original.id,paye=-350,
+                           employee_nis=0,employer_nis=0,health_surcharge=0).action_apply()
+
+    def test_documented_contribution_correction_retains_original_period_link(self):
+        base,original=supplement_cases.TestPayrollSupplement.regular(self)
+        base.action_mark_paid()
+        run,line,_=supplement_cases.TestPayrollSupplement.supplement(self,base,amount=500)
+        self.direction(line,correction_of_id=original.id,paye=100,
+                       employee_nis=10,employer_nis=20,health_surcharge=0).action_apply()
+        supplement_cases.TestPayrollSupplement.complete(self,run,line)
+        self.assertEqual(line.net_pay,390)
+        self.assertEqual(line.statutory_direction_id.correction_of_id,original)
+        self.assertEqual(original.employee_nis_amount,488)
+
+    def test_refund_rejects_unpaid_and_different_employee_sources(self):
+        base,original=supplement_cases.TestPayrollSupplement.regular(self)
+        _,line,_=supplement_cases.TestPayrollSupplement.supplement(self,base,amount=0)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            self.direction(line,correction_of_id=original.id,paye=-10,
+                           employee_nis=0,employer_nis=0,health_surcharge=0).action_apply()
