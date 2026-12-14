@@ -169,8 +169,11 @@ class PayrollReporting(models.TransientModel):
 
     def action_preview(self):
         data = self._report_data()
-        self.preview_html = self.env['ir.qweb']._render('spx_tt_payroll.payroll_reporting_content', {'report': data})
+        self.preview_html = self.env['ir.qweb']._render(self._preview_template(), {'report': data})
         return {'type': 'ir.actions.client', 'tag': 'soft_reload'}
+
+    def _preview_template(self):
+        return 'spx_tt_payroll.payroll_reporting_content'
 
     def _reopen(self):
         return {'type': 'ir.actions.act_window', 'res_model': self._name, 'res_id': self.id,
@@ -216,7 +219,7 @@ class PayrollReporting(models.TransientModel):
             ws.set_landscape()
             ws.fit_to_pages(1, 0)
             ws.repeat_rows(0, 5)
-            ws.set_footer('TT Payroll | Page &P of &N')
+            ws.set_footer('&CTT Payroll | Page &P of &N')
             return ws
         money_columns = [('wages', 'Wages'), ('additions', 'Additions'), ('gross', 'Gross Pay'),
                          ('paye', 'PAYE'), ('nis', 'Employee NIS'), ('hs', 'Health Surcharge'),

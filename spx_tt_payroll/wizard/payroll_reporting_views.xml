@@ -31,7 +31,8 @@
                         </group>
                     </group>
                     <div class="alert alert-warning" role="alert" invisible="payroll_status not in ['all', 'draft']">Draft payrolls are working figures. They are marked DRAFT and are not final payroll records.</div>
-                    <p class="text-muted">Payroll cost = gross pay + employer contributions. Approved payroll is not necessarily paid. Excel includes the register, payroll summary, department summary, and held/excluded list. These are management reports, not statutory submission forms.</p>
+                    <div class="alert alert-info" role="alert" invisible="report_kind not in ['statutory', 'annual']">Statutory reconciliation defaults to Paid Only. Select Approved Only to check unpaid payroll. Annual reconciliation uses a full calendar year and shows opening balances separately. These reports are not filing forms or proof of remittance.</div>
+                    <p class="text-muted" invisible="report_kind in ['statutory', 'annual']">Payroll cost = gross pay + employer contributions. Approved payroll is not necessarily paid. Excel includes the register, payroll summary, department summary, and held/excluded list. These are management reports, not statutory submission forms.</p>
                     <div style="overflow-x: auto;" invisible="not preview_html">
                         <field name="preview_html" nolabel="1" readonly="1"/>
                     </div>

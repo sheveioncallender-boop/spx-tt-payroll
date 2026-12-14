@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="statutory_reporting_content">
+        <div class="tt-report" style="font-family:Arial,sans-serif;color:#263b43;">
+            <style>
+                .tt-report table {width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:10px;}
+                .tt-report th {background:#23434c;color:white;padding:7px 4px;text-align:right;}
+                .tt-report td {padding:6px 4px;border-bottom:1px solid #dde4e6;text-align:right;}
+                .tt-report td:first-child,.tt-report th:first-child {text-align:left;}
+                .tt-report thead {display:table-header-group;} .tt-report tr {page-break-inside:avoid;}
+                .tt-report .total {font-weight:bold;background:#edf3f3;}
+                .tt-report .muted {color:#65777d;font-size:10px;}
+                .tt-report .flag {color:#9b4e08;font-weight:bold;}
+                .tt-report h2 {font-size:23px;} .tt-report h3 {font-size:15px;}
+                .tt-report p {font-size:11px;}
+            </style>
+            <h2 t-out="report['title']"/>
+            <strong t-out="report['company'].name"/>
+            <p t-out="report['filters']"/>
+            <p class="muted">Generated <span t-out="report['generated_at']"/> · Amounts in TTD (<span t-out="report['currency'].symbol"/>).</p>
+            <p>Reconciliation from saved payroll payments. This is not a TD4 certificate, NI184, filing or proof that deductions were remitted.</p>
+            <p t-if="report['partial_scope']" class="flag">FILTERED SCOPE — this is not a company-wide return.</p>
+            <p t-if="report['unpaid_totals']['calculations']" class="flag">Approved but unpaid payrolls are included for review and shown separately. Do not treat these as paid employee income.</p>
+            <h3>Payment Status</h3>
+            <table><thead><tr><th>Status</th><th>Employees</th><th>Gross</th><th>PAYE</th><th>Health Surcharge</th><th>PAYE + Health Surcharge</th></tr></thead>
+                <tbody><tr t-foreach="[('Paid',report['paid_totals']),('Approved — unpaid',report['unpaid_totals'])]" t-as="group">
+                    <td t-out="group[0]"/><td t-out="group[1]['employees']"/>
+                    <td t-foreach="['gross','paye','hs','ird_total']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="group[1][key]"/></t></td>
+                </tr></tbody>
+            </table>
+            <h3>By Payment Month</h3>
+            <table><thead><tr><th>Month / Status</th><th>Employees</th><th>Gross</th><th>PAYE Taxable</th><th>Excluded<br/>from PAYE</th><th>PAYE</th><th>Health<br/>Surcharge</th><th>PAYE + HS</th><th>Employee<br/>NIS</th><th>Employer<br/>NIS</th></tr></thead>
+                <tbody><tr t-foreach="report['statutory_months']" t-as="row">
+                    <td><strong t-out="row['month']"/><br/><span t-out="row['payment_status']"/></td><td t-out="row['employees']"/>
+                    <td t-foreach="['gross','taxable','excluded','paye','hs','ird_total','nis','employer_nis']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="row[key]"/></t></td>
+                </tr></tbody>
+            </table>
+            <h3>By Employee</h3>
+            <table><thead><tr><th>Employee / Saved Identifiers</th><th>Payment Status</th><th>Gross</th><th>PAYE Taxable</th><th>Excluded<br/>from PAYE</th><th>PAYE</th><th>Health<br/>Surcharge</th><th>PAYE + HS</th><th>Employee<br/>NIS</th><th>Employer<br/>NIS</th></tr></thead>
+                <tbody><tr t-foreach="report['statutory_employees']" t-as="row">
+                    <td style="width:22%"><strong t-out="row['employee']"/><br/><span class="muted">BIR: <span t-out="row['bir'] or 'Not saved'"/><br/>NIS: <span t-out="row['nis_number'] or 'Not saved'"/></span></td>
+                    <td t-out="row['payment_status']"/>
+                    <td t-foreach="['gross','taxable','excluded','paye','hs','ird_total','nis','employer_nis']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="row[key]"/></t></td>
+                </tr></tbody>
+            </table>
+            <h3>Checks Before Filing</h3>
+            <p t-if="not report['statutory_checks']">No reconciliation exceptions were detected in these saved records. Annual classifications, employment and Health Surcharge weeks, opening balances and filing details still require verification.</p>
+            <table t-if="report['statutory_checks']"><thead><tr><th>Employee / Payroll</th><th style="text-align:left">Check</th></tr></thead><tbody>
+                <tr t-foreach="report['statutory_checks']" t-as="check"><td><strong t-out="check['employee']"/><br/><span t-out="check['run']"/></td><td style="text-align:left;white-space:normal" t-out="check['message']"/></tr>
+            </tbody></table>
+            <t t-if="report['opening_balances']">
+                <h3>Opening Balances — Outside Report Totals</h3>
+                <p>Current migration balances for the whole company, including employees outside the selected filters. These are not frozen payment records and have not been added to the totals above.</p>
+                <table><thead><tr><th>Employee</th><th>Through</th><th>Gross</th><th>PAYE Taxable</th><th>PAYE</th><th>Health Surcharge</th><th>Employee NIS</th></tr></thead><tbody>
+                    <tr t-foreach="report['opening_balances']" t-as="row"><td t-out="row['employee']"/><td t-out="row['through']"/>
+                        <td t-foreach="['gross','taxable','paye','hs','nis']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="row[key]"/></t></td>
+                    </tr>
+                </tbody></table>
+            </t>
+            <p class="muted">NIS is shown by payment date for reconciliation only. NI184 must allocate contributions to their contribution weeks. PAYE-excluded earnings are not automatically TD4 non-taxed benefits. Excel includes every source calculation, correction reference and held/excluded employee.</p>
+            <p class="muted">TT Payroll · Developed by Spxcorp Limited</p>
+        </div>
+    </template>
+</odoo>

@@ -182,7 +182,9 @@ class PayrollEmployeeIntegrity(models.Model):
     def _payslip_identity(self):
         self.ensure_one()
         return self.locked_identity or dict(employee=self.employee_id.name, company=self.company_id.name,
-            department=self.department_id.name or "", frequency=self.pay_frequency_id.name or "")
+            department=self.department_id.name or "", frequency=self.pay_frequency_id.name or "",
+            statutory_identity_version=1, bir=self.employee_id.tt_bir_number or "",
+            nis=self.employee_id.tt_nis_number or "")
 
     def _payslip_summary_values(self):
         self.ensure_one()

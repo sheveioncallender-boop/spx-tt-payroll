@@ -72,7 +72,10 @@
     <template id="report_payroll_register">
         <t t-call="web.html_container">
             <t t-call="web.basic_layout">
-                <div class="page"><t t-call="spx_tt_payroll.payroll_reporting_content"/></div>
+                <div class="page">
+                    <t t-if="report['kind'] in ('statutory', 'annual')" t-call="spx_tt_payroll.statutory_reporting_content"/>
+                    <t t-else="" t-call="spx_tt_payroll.payroll_reporting_content"/>
+                </div>
                 <div class="footer" style="font-size:9px; text-align:right;">TT Payroll · Page <span class="page"/> of <span class="topage"/></div>
             </t>
         </t>

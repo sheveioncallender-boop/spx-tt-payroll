@@ -136,6 +136,42 @@ calculation in the same payment year. Refunds cannot exceed the original charge
 less earlier approved refunds. Original paid payslips remain unchanged. Prior-year
 amendments are not automatically processed.
 
+## v1.9.8 — statutory reconciliation
+
+Reporting now includes **PAYE & Health Surcharge Reconciliation** and **Annual
+Statutory Reconciliation**, with matching previews, PDF and six-sheet Excel
+exports. Select the report in the existing Reporting workspace. Selecting a
+statutory report defaults to Paid Only; Approved Only provides an unpaid preview.
+Paid and approved-unpaid rows stay separate when both are selected. Annual
+reconciliation requires 1 January–31 December of one calendar year.
+
+Reports read saved payments and deductions, retain signed corrections and their
+references, and group by payment month and employee. They never calculate payroll
+or change native attendance, leave, employee records or approved history. Future
+approvals freeze BIR/NIS identifiers alongside existing payslip identity; older
+payrolls flag unsaved identifiers instead of substituting today's HR values.
+Opening balances are shown separately, company-wide, including opening-only
+employees; they are not silently added to selected payroll totals. Filtered scope,
+PAYE exclusions, identity changes and reconciliation differences are highlighted.
+
+**These are reconciliation reports, not statutory filing exports.** NIS amounts
+are payment-date totals, not NI184 contribution-week allocations. TD4 still needs
+verified earnings/benefit classifications, employment/HS weeks and reconciled
+opening balances. Paid payroll does not establish remittance to IRD/NIB. No forms
+are filed and no remittance is initiated by this module.
+
+Official references checked 14 December 2026:
+
+- [IRD PAYE](https://www.ird.gov.tt/PAYE)
+- [IRD annual return and approved TD4 template](https://www.ird.gov.tt/PAYE/AnnualReturn)
+- [IRD TD4 supplementary file specification](https://www.ird.gov.tt/PAYE/AnnualReturn/Guide/file/supplemental)
+- [NIB NI184](https://www.nibtt.net/NI_Forms/NI184.pdf)
+
+The IRD file guide currently states cents in its field table and whole dollars
+in its general numeric instructions. Resolve that inconsistency with IRD before
+shipping a filing CSV. Do not convert a reconciliation workbook into a purported
+filing CSV without the remaining validations.
+
 ## v1.9.7 — payroll register and summary
 
 Open **TT Payroll → Reporting**, or **Reports** on a payroll run. Choose pay dates (not earnings-period dates), payroll status and optional employee, department, pay frequency, payroll group or payroll runs. Select the payroll currency explicitly; currencies are never silently combined or converted. Approved and paid payrolls are the default. Drafts require an explicit selection and carry a warning. Cancelled payrolls never enter report totals.

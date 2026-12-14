@@ -9,3 +9,4 @@ from . import test_supplement
 
 from . import test_statutory_resolution
 from . import test_reporting
+from . import test_statutory_reporting
