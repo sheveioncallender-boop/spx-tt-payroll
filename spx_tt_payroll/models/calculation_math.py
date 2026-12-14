@@ -5,7 +5,7 @@ Projection uses the current recurring taxable pay and recorded YTD history.
 Manual one-off earnings are counted once, not projected into future pays.
 """
 from datetime import date, timedelta
-from math import ceil
+from decimal import Decimal, ROUND_HALF_UP
 
 
 def monday_dates(start, end):
@@ -23,45 +23,81 @@ def mondays_between(start, end):
     return max(0, (end - first).days // 7 + 1)
 
 
-def projection_periods(frequency, start, end, has_history):
+def projection_periods(frequency, start, end, has_history=False, period_end=None):
+    """Remaining payments, including this one, and their contribution Mondays.
+
+    ``end`` is the payment date. Weekly/fortnightly payments recur every 7/14
+    days; NIS weeks belong to the earnings periods paid on those dates.
+    """
     year_end = date(end.year, 12, 31)
     if frequency == "MONTHLY":
         return 13 - end.month, mondays_between(start, year_end)
     if frequency == "SEMI_MONTHLY":
         return (12 - end.month) * 2 + (2 if end.day <= 15 else 1), mondays_between(start, year_end)
-    # Project from the current period even for a new starter with no history.
-    # Contributions count Mondays; remaining fortnightly payments are whole
-    # payments, including a final fortnight containing only one in-year Monday.
-    weeks = max(1, mondays_between(start, year_end))
-    return (ceil(weeks / 2.0) if frequency == "FORTNIGHTLY" else weeks), weeks
+    interval = 14 if frequency == "FORTNIGHTLY" else 7
+    periods = (year_end - end).days // interval + 1
+    last_period_end = (period_end or end) + timedelta(days=interval * (periods - 1))
+    return periods, mondays_between(start, last_period_end)
+
+
+def projected_contribution_end(frequency, period_start, period_end, payment_date):
+    """Last earnings-period date whose regular payment falls in the tax year."""
+    if frequency in ("WEEKLY", "FORTNIGHTLY"):
+        periods, _ = projection_periods(frequency, period_start, payment_date, period_end=period_end)
+        return period_end + timedelta(days=(14 if frequency == "FORTNIGHTLY" else 7) * (periods - 1))
+    return date(payment_date.year, 12, 31)
+
+
+OPENING_AMOUNT_FIELDS = (
+    "opening_period_count", "opening_taxable_earnings", "opening_paye",
+    "opening_employee_nis", "opening_health_surcharge", "opening_income",
+    "opening_additions", "opening_gross", "opening_other_deductions",
+    "opening_loans", "opening_net",
+)
+
+
+def has_opening_balances(profile):
+    return bool(profile and any(getattr(profile, field, 0) for field in OPENING_AMOUNT_FIELDS))
+
+
+def opening_applies(profile, payment_date):
+    cutoff = profile.opening_ytd_date if profile else None
+    return bool(has_opening_balances(profile) and cutoff and payment_date and cutoff.year == profile.opening_ytd_year
+                == payment_date.year and cutoff < payment_date)
 
 
 def projected_paye(*, taxable, one_off, weekly_nis, frequency, start, end,
                    previous_taxable=0.0, previous_nis=0.0, previous_paye=0.0,
-                   previous_periods=0, current_nis=None, current_weeks=None, future_nis=None,
+                   previous_periods=0, current_nis=None, current_weeks=None, future_nis=None, period_end=None,
                    personal_allowance=90000.0,
                    pension=0.0, other_deductions=0.0, credits=0.0,
                    allow_resident_reliefs=True):
-    periods, weeks = projection_periods(frequency, start, end, bool(previous_periods))
-    periods = max(1.0, periods)
+    def money(value):
+        # ORM sums are binary floats. Normalize monetary inputs before annual
+        # reconciliation so accumulated 0.01/0.005 errors cannot lose a cent.
+        return Decimal(str(value)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+
+    taxable, one_off, weekly_nis = map(money, (taxable, one_off, weekly_nis))
+    previous_taxable, previous_nis, previous_paye = map(money, (previous_taxable, previous_nis, previous_paye))
+    personal_allowance, pension, other_deductions, credits = map(money, (personal_allowance, pension, other_deductions, credits))
+    periods, weeks = projection_periods(frequency, start, end, bool(previous_periods), period_end)
+    periods = max(1, periods)
     annual_gross = previous_taxable + taxable + (taxable - one_off) * (periods - 1)
     if future_nis is not None and current_nis is not None:
-        annual_nis = previous_nis + max(0.0, current_nis) + max(0.0, future_nis)
+        annual_nis = previous_nis + max(0, money(current_nis)) + max(0, money(future_nis))
     elif current_nis is None:
-        annual_nis = previous_nis + max(0.0, weekly_nis) * weeks
+        annual_nis = previous_nis + max(0, weekly_nis) * weeks
     else:
-        # The current payment may include a bonus at a higher NIS class.
-        # Only recurring insurable earnings determine future contribution relief.
         future_weeks = max(0, weeks - (current_weeks or 0))
-        annual_nis = previous_nis + max(0.0, current_nis) + max(0.0, weekly_nis) * future_weeks
+        annual_nis = previous_nis + max(0, money(current_nis)) + max(0, weekly_nis) * future_weeks
     if not allow_resident_reliefs:
-        pension = other_deductions = credits = 0.0
-    relief = min(60000.0, max(0.0, pension) + annual_nis * 0.7) if allow_resident_reliefs else 0.0
-    chargeable = max(0.0, annual_gross - personal_allowance - relief - other_deductions)
-    tax = min(chargeable, 1000000.0) * 0.25 + max(0.0, chargeable - 1000000.0) * 0.30
-    amount = max(0.0, (tax - credits - previous_paye) / periods)
-    return dict(amount=amount, annual_gross=annual_gross, annual_nis=annual_nis,
-                relief=relief, chargeable=chargeable, periods=periods)
+        pension = other_deductions = credits = Decimal(0)
+    relief = min(Decimal(60000), max(0, pension) + annual_nis * Decimal(".7")) if allow_resident_reliefs else Decimal(0)
+    chargeable = max(0, annual_gross - personal_allowance - relief - other_deductions)
+    tax = min(chargeable, 1000000) * Decimal(".25") + max(0, chargeable - 1000000) * Decimal(".30")
+    amount = max(0, (tax - credits - previous_paye) / periods)
+    return dict(amount=float(amount), annual_gross=float(annual_gross), annual_nis=float(annual_nis),
+                relief=float(relief), chargeable=float(chargeable), periods=periods)
 
 
 def td1_is_current(profile, payment_date):

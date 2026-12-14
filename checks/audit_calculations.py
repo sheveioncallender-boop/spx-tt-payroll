@@ -100,7 +100,7 @@ def profile(**kw):
                   approved_pension_annuity_annual=0, approved_other_deductions_annual=0,
                   approved_tax_credits_annual=0, retirement_pension_recipient=False,
                   pension_only_income=False, td1_approved=True, td1_effective_date=date(2026,1,1),
-                  td1_expiry_date=date(2026,12,31), opening_ytd_year=2026, opening_period_count=0,
+                  td1_expiry_date=date(2026,12,31), opening_ytd_year=2026, opening_ytd_date=False, opening_period_count=0,
                   opening_taxable_earnings=0, opening_paye=0, opening_employee_nis=0,
                   opening_health_surcharge=0, opening_income=0, opening_additions=0,
                   opening_gross=0, opening_other_deductions=0, opening_loans=0, opening_net=0)
@@ -155,7 +155,7 @@ def calculate(line):
 
 # Static package checks; do not confuse schema validity with successful installation.
 manifest = ast.literal_eval((ROOT/'__manifest__.py').read_text())
-check('Baseline version', '19.0.1.9.2', lambda:manifest['version'], 'package')
+check('Baseline version', '19.0.1.9.3', lambda:manifest['version'], 'package')
 check('Accounting and Enterprise payroll remain optional', ['hr','hr_attendance','hr_holidays','mail'], lambda:manifest['depends'], 'package')
 for f in sorted(ROOT.rglob('*.py')):
     check(f'Python syntax: {f.relative_to(ROOT)}', True, lambda f=f: bool(compile(f.read_text(),str(f),'exec')), 'package')
@@ -194,21 +194,22 @@ check('Fortnightly 679.99 has a valid NIS class', True, lambda:bool(make_line(cy
 for weeks,expected in [(4,(488,976,33)),(5,(610,1220,41.25))]:
     check(f'9500 monthly {weeks} Mondays', expected, lambda weeks=weeks:tuple(calculate(make_line(weeks=weeks))[k] for k in ['employee_nis','employer_nis','health_surcharge']), 'NIS')
 
-# TT Paysheet browser observations: first pay 2026, resident, no TD1 or prior pay.
+# Monthly TT Paysheet observations; weekly fixtures use actual 51 Sunday paydays
+# from 11 January, rather than the calculator's assumed 52 annual payments.
 benchmarks = [
  ('MONTHLY',5000,0,261.2,33,4705.8),('MONTHLY',7500,0,390.8,33,7076.2),
  ('MONTHLY',9500,407.48,488,33,8571.52),('MONTHLY',12000,1011.33,599.6,33,10356.07),
  ('MONTHLY',15000,1746.46,678,33,12542.54),('MONTHLY',100000,23429.09,678,33,75859.91),
  ('WEEKLY',109,0,0,4.8,104.2),('WEEKLY',110,0,0,8.25,101.75),('WEEKLY',200,0,14.6,8.25,177.15),
- ('WEEKLY',2000,48.16,109.4,8.25,1834.19),('WEEKLY',4000,537.65,169.5,8.25,3284.6),
- ('WEEKLY',30000,7483.64,169.5,8.25,22338.61)]
+ ('WEEKLY',2000,39.68,109.4,8.25,1842.67),('WEEKLY',4000,529.16,169.5,8.25,3293.09),
+ ('WEEKLY',30000,7454.60,169.5,8.25,22367.65)]
 comparison=[]
 for cycle,gross,paye,nis,hs,net in benchmarks:
     actual=calculate(make_line(gross,cycle,1 if cycle=='WEEKLY' else 4))
     expected=dict(paye=paye,employee_nis=nis,health_surcharge=hs,net=net)
     comparison.append(dict(cycle=cycle,gross=gross,expected=expected,actual=actual))
     for key,value in expected.items():
-        check(f'TT Paysheet {cycle} {gross}: {key}', value, lambda key=key:actual[key], 'calculator')
+        check(f'Reference/calendared {cycle} {gross}: {key}', value, lambda key=key:actual[key], 'calculator')
 
 for gross,cycle,weeks,hs in [(0,'MONTHLY',4,0),(469.99,'MONTHLY',4,19.2),(470,'MONTHLY',4,33),
                             (109,'WEEKLY',1,4.8),(109.01,'WEEKLY',1,8.25)]:

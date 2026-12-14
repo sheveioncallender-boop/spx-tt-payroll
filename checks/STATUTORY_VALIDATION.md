@@ -1,4 +1,4 @@
-# Statutory validation — v19.0.1.9.2
+# Statutory validation — v19.0.1.9.3
 
 This release expands regression coverage. Passing tests demonstrate the listed
 scenarios; they do not certify every employment arrangement or future tax year.
@@ -19,6 +19,44 @@ Reports remain a separate phase.
 Secondary comparison requested by the project owner:
 https://ttpaysheet.com/trinidad-paye-nis-calculator. This is a first-pay example,
 not an oracle for every year-to-date, bonus or special-employment scenario.
+
+## v1.9.3 payment calendars and migration balances
+
+- Weekly/fortnightly annual forecasts now count actual future paydays at 7/14-day
+  intervals from the current payment date. Contribution relief stops at the last
+  earnings period paid in that tax year. A contribution Monday is not a payday.
+- For a new starter paid 2,000 on Sunday 11 January 2026, there are 51 Sunday
+  payments through 27 December, not 52. First PAYE is 39.68 and net 1,842.67;
+  annual earnings 102,000, employee NIS 5,579.40, annual PAYE 2,023.61. The generic
+  calculator's 48.16 assumes 52 payments. Approved historical pays are unchanged.
+- Fortnightly 4,000 paid 18 January through 20 December has 25 payments, earnings
+  100,000, NIS 5,470 and PAYE 1,542.75. Semi-monthly 4,750 has 24 payments and
+  reconciles to the same 114,000 / 6,344 / 4,889.80 totals as monthly 9,500.
+- Decimal monetary arithmetic prevents binary float accumulation losing a cent
+  at year-end. Currency rounding remains at the deduction boundary.
+- Opening balances now require **Balances Through**. They apply only after that
+  date in the same year. Completed records within that range are not added again.
+  Any overlap with completed TT Payroll records blocks approval for reconciliation;
+  missing/mismatched cutoff dates and backdated payments also block. No historical
+  cutoff is guessed during upgrade. Opening amounts remain preserved for review.
+- Monthly/semi-monthly payments outside their usual calendar slot now block;
+  the system does not pretend an unsupported lagged schedule is validated.
+- Taxable one-off payments now explicitly block approval while their withholding
+  timing remains unverified. The existing calculator-compatible draft projection
+  is preserved. Regulation 5 requires a comparison including/excluding exceptional
+  payments, but the retrieved sources do not supply a sufficient worked example
+  to certify the calculator's spreading policy. An approval block is not support
+  for this scenario and must not be represented as completed bonus validation.
+
+Primary source for withholding obligations and exceptional payments:
+https://www.ird.gov.tt/PAYE and Income Tax (Employment) Regulations 2, 5 and 21:
+https://www.energy.gov.tt/wp-content/uploads/2021/07/Income-Tax-Act-75.01.pdf
+The historical consolidation is used for regulation wording only, not current
+allowances/rates. OAS also hosts the regulations:
+https://www.oas.org/juridico/english/mesicic3_tto_income_tax.pdf
+
+The annual payment-calendar correction follows the existing YTD forecast design;
+it is not a claim that every irregular/seasonal employment case has an IRD ruling.
 
 ## v1.9.2 contribution-date corrections
 
@@ -107,9 +145,10 @@ The following are not fully validated and must not be presented as complete:
   approval, even where NIS is exempt. Do not treat a budget announcement as
   enacted PAYE policy.
 - Contribution allocation at age changes during a pay period; those runs block.
-- Cross-year pay periods/payment dates and real weekly/fortnightly pay calendars
-  with lagged payments, odd remaining weeks or 53-week years. Calendar arithmetic
-  tests alone do not validate statutory allocation; cross-year runs block.
+- Cross-year pay periods/payment dates remain blocked. Regular weekly/fortnightly
+  7/14-day calendars and complete in-year cycles are tested. Irregular calendars,
+  special 53-payment employment arrangements and statutory cross-year allocation
+  still need dedicated validation; calendar arithmetic alone is not legal sign-off.
 - NIB benefit-credit periods (sickness, maternity, injury), unpaid apprentices,
   reinstatement arrears and partial commencement/termination weeks. Native leave
   approval is not proof of NIB benefit receipt. These scenarios need dedicated
@@ -121,8 +160,8 @@ The following are not fully validated and must not be presented as complete:
 - One-off PAYE withholding timing is the existing YTD-projection policy requested
   for calculator consistency. Confirm exceptional-payment treatment against the
   applicable PAYE regulations/IRD examples before claiming full statutory sign-off.
-- Opening balances still require a clean migration cutover: do not enter the
-  same earnings as both opening balances and historical completed Odoo payrolls.
+- Opening migration cutovers are now dated and overlap is blocked. Reconciliation
+  of externally supplied balances remains the employer's responsibility.
 
 No native Odoo Attendance, Time Off, Employee or Accounting flow is replaced.
 Accounting remains optional. Approved/paid values remain frozen.

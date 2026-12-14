@@ -261,7 +261,7 @@ class TestStatutoryValidation(TransactionCase):
 
     def test_opening_ytd_is_used_only_in_matching_year(self):
         _, line, _ = self.make_pay(start='2026-06-01', end='2026-06-30')
-        profile = self.profile(opening_ytd_year=2026, opening_period_count=5,
+        profile = self.profile(opening_ytd_year=2026, opening_ytd_date='2026-05-31', opening_period_count=5,
                                opening_taxable_earnings=47500, opening_employee_nis=2562,
                                opening_paye=2037.40, opening_health_surcharge=173.25)
         self.assertEqual(line.employee_nis_amount, 610)
@@ -440,3 +440,118 @@ class TestStatutoryValidation(TransactionCase):
         self.assertAlmostEqual(line.paye_amount, line.currency_id.round(expected), places=2)
         note = line.item_line_ids.filtered(lambda i: i.statutory_code == 'paye').note
         self.assertIn('PAYE TT$390.35.', note)
+
+
+    def _complete_regular_calendar(self, frequency, periods, gross, total_nis, total_paye):
+        from datetime import timedelta
+        from calendar import monthrange
+        frequency_id = self.env.ref('spx_tt_payroll.pay_frequency_' + frequency).id
+        if frequency in ('weekly', 'fortnightly'):
+            self.employee.write({'tt_pay_type': 'hourly', 'tt_hourly_rate': 50,
+                                 'tt_pay_frequency_id': frequency_id})
+            days = 7 if frequency == 'weekly' else 14
+            dates = [(date(2026,1,5)+timedelta(days=days*i),
+                      date(2026,1,5)+timedelta(days=days*(i+1)-1)) for i in range(periods)]
+        else:
+            self.employee.tt_pay_frequency_id = frequency_id
+            dates = [(date(2026,m,a),date(2026,m,b)) for m in range(1,13)
+                     for a,b in [(1,15),(16,monthrange(2026,m)[1])]]
+        lines = self.env['spx.tt.payroll.run.employee']
+        first_snapshot = None
+        for start,end in dates:
+            run = self.env['spx.tt.payroll.run'].with_context(skip_tt_payroll_auto_load=True).create({
+                'company_id': self.env.company.id, 'pay_frequency_id': frequency_id,
+                'date_start': start, 'date_end': end, 'payment_date': end,
+            })
+            line = self.env['spx.tt.payroll.run.employee'].create({'run_id': run.id, 'employee_id': self.employee.id})
+            self.env['spx.tt.payroll.hours.adjustment.wizard'].create({
+                'run_employee_id': line.id, 'adjustment_hours': line.scheduled_hours,
+                'reason': 'Synthetic complete-year payment-calendar regression',
+            }).action_apply_adjustment()
+            line.action_confirm_attendance()
+            run.action_calculate()
+            line.action_mark_reviewed()
+            run.action_approve()
+            self.assertAlmostEqual(line.gross_pay, gross, places=2)
+            if first_snapshot is None:
+                first_snapshot = line._payslip_summary_values()
+            lines |= line
+        self.assertEqual(len(lines), periods)
+        self.assertAlmostEqual(sum(lines.mapped('gross_pay')), gross*periods, places=2)
+        self.assertAlmostEqual(sum(lines.mapped('employee_nis_amount')), total_nis, places=2)
+        self.assertAlmostEqual(sum(lines.mapped('paye_amount')), total_paye, places=2)
+        self.assertAlmostEqual(lines[-1]._get_ytd_values(include_current=True)['paye'], total_paye, places=2)
+        self.assertEqual(lines[0]._payslip_summary_values(), first_snapshot)
+        self.assertIn('1.00 pays remaining', lines[-1].item_line_ids.filtered(lambda x:x.statutory_code=='paye').note)
+
+    def test_complete_weekly_year_with_51_sunday_payments(self):
+        # Actual earnings 102000, paid NIS 5579.40; annual PAYE 2023.605.
+        self._complete_regular_calendar('weekly', 51, 2000, 5579.40, 2023.61)
+
+    def test_complete_fortnightly_year_with_25_sunday_payments(self):
+        # Actual earnings 100000, paid NIS 5470; annual PAYE 1542.75.
+        self._complete_regular_calendar('fortnightly', 25, 4000, 5470, 1542.75)
+
+    def test_complete_semi_monthly_year(self):
+        self._complete_regular_calendar('semi_monthly', 24, 4750, 6344, 4889.80)
+
+    def test_opening_cutoff_required_and_future_balances_not_used(self):
+        _, line, _ = self.make_pay(start='2026-06-01', end='2026-06-30')
+        profile = self.profile(opening_ytd_year=2026, opening_period_count=5,
+            opening_taxable_earnings=47500, opening_gross=47500,
+            opening_employee_nis=2562, opening_paye=2037.40)
+        self.assertIn('opening_cutoff_missing', {i['code'] for i in line._get_attention_items()})
+        self.assertEqual(line._get_ytd_values()['taxable'], 0)
+        with self.assertRaises(UserError): line.action_mark_reviewed()
+        profile.opening_ytd_date = '2026-05-31'
+        self.assertEqual(line._get_ytd_values()['taxable'], 47500)
+        self.assertAlmostEqual(line.paye_amount,407.49,places=2)
+        self.assertEqual(line._payslip_summary_values()['ytd']['gross'], 57000)
+        profile.opening_ytd_date = '2026-06-30'
+        self.assertEqual(line._get_ytd_values()['taxable'],0)
+        self.assertIn('opening_cutoff_after_pay', {i['code'] for i in line._get_attention_items()})
+        profile.opening_ytd_date = '2025-12-31'
+        self.assertIn('opening_cutoff_missing', {i['code'] for i in line._get_attention_items()})
+
+    def test_opening_overlap_is_blocked_and_never_added_twice(self):
+        # Complete a real January payroll through the public workflow.
+        run, first, earning = self.make_pay()
+        earning.unlink()
+        self.env['spx.tt.payroll.hours.adjustment.wizard'].create({
+            'run_employee_id': first.id, 'adjustment_hours':160,
+            'reason':'Synthetic migration overlap fixture',
+        }).action_apply_adjustment()
+        first.action_confirm_attendance(); run.action_calculate()
+        first.action_mark_reviewed(); run.action_approve()
+        saved = first._payslip_summary_values()
+        _, second, _ = self.make_pay(start='2026-02-01',end='2026-02-28')
+        self.profile(opening_ytd_year=2026, opening_ytd_date='2026-01-31',
+                     opening_period_count=1, opening_taxable_earnings=9500,
+                     opening_gross=9500, opening_employee_nis=488, opening_paye=407.48)
+        self.assertEqual(second._get_ytd_values()['taxable'],9500)
+        self.assertEqual(second._payslip_summary_values()['ytd']['gross'],19000)
+        self.assertIn('opening_history_overlap',{i['code'] for i in second._get_attention_items()})
+        with self.assertRaises(UserError): second.action_mark_reviewed()
+        self.assertEqual(first._payslip_summary_values(),saved)
+
+    def test_exceptional_paye_preview_cannot_be_mistaken_for_validated_withholding(self):
+        _, line, earning = self.make_pay()
+        earning.one_off = True
+        self.assertIn('exceptional_paye_timing',{i['code'] for i in line._get_attention_items()})
+        with self.assertRaises(UserError): line.action_mark_reviewed()
+        earning.exclude_from_paye = True
+        self.assertNotIn('exceptional_paye_timing',{i['code'] for i in line._get_attention_items()})
+
+    def test_lagged_monthly_pay_requires_calendar_validation(self):
+        run, line, _ = self.make_pay()
+        run.payment_date = '2026-02-05'
+        self.assertIn('irregular_payment_calendar',{i['code'] for i in line._get_attention_items()})
+        with self.assertRaises(UserError): line.action_mark_reviewed()
+
+    def test_final_weekly_pay_has_no_future_contribution_relief(self):
+        _, line, _ = self.make_pay(2000,'weekly','2026-12-21','2026-12-27')
+        self.profile(opening_ytd_year=2026,opening_ytd_date='2026-12-20',opening_period_count=50,
+                     opening_taxable_earnings=100000,opening_employee_nis=5470,opening_paye=1984)
+        self.assertAlmostEqual(line.paye_amount,39.61,places=2)
+        self.assertAlmostEqual(line.employee_nis_amount,109.4,places=2)
+        self.assertAlmostEqual(line.net_pay,1842.74,places=2)

@@ -71,6 +71,10 @@ class TTEmployeeStatutoryProfile(models.Model):
     )
 
     opening_ytd_year = fields.Integer(string="Opening YTD Year")
+    opening_ytd_date = fields.Date(
+        string="Balances Through",
+        help="Last payment date included in these opening balances. Enter the complete year-to-date totals through this date. Later TT Payroll payments are added automatically. Do not duplicate completed TT Payroll records in these balances.",
+    )
     opening_period_count = fields.Integer(
         string="Completed Pay Periods Before Odoo",
         help="Number of payroll periods already completed in the opening year before this module began calculating payroll.",

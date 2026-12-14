@@ -36,6 +36,7 @@
                     <group string="Opening Year-to-Date Balances">
                         <group>
                             <field name="opening_ytd_year"/>
+                            <field name="opening_ytd_date"/>
                             <field name="opening_period_count"/>
                             <field name="opening_taxable_earnings" widget="monetary"/>
                         </group>

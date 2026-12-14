@@ -43,17 +43,17 @@ class ProjectionTests(unittest.TestCase):
     def test_overpaid_tax_does_not_create_an_unapproved_refund(self):
         self.assertEqual(self.calculate(previous_paye=10000,previous_periods=1)["amount"],0)
 
-    def test_weekly_first_pay_matches_calculator(self):
+    def test_weekly_first_pay_uses_51_remaining_sunday_paydays(self):
         result=self.calculate(taxable=2000,weekly_nis=109.4,frequency="WEEKLY",
                               start=date(2026,1,5),end=date(2026,1,11))
-        self.assertAlmostEqual(result["amount"],48.1626923077,places=7)
+        self.assertAlmostEqual(result["amount"],39.6785294117647,places=7)
 
     def test_weekly_with_history(self):
         result=self.calculate(taxable=2000,weekly_nis=109.4,frequency="WEEKLY",
                               start=date(2026,1,12),end=date(2026,1,18),previous_periods=1,
-                              previous_taxable=2000,previous_nis=109.4,previous_paye=48.16)
-        self.assertEqual(result["annual_gross"],104000)
-        self.assertAlmostEqual(result["amount"],48.1627450980,places=7)
+                              previous_taxable=2000,previous_nis=109.4,previous_paye=39.68)
+        self.assertEqual(result["annual_gross"],102000)
+        self.assertAlmostEqual(result["amount"],39.6785,places=7)
 
     def test_semimonthly_projection(self):
         result=self.calculate(taxable=4750,frequency="SEMI_MONTHLY",end=date(2026,1,15))
@@ -61,9 +61,10 @@ class ProjectionTests(unittest.TestCase):
         self.assertAlmostEqual(result["amount"],203.7416666667,places=7)
 
     def test_fortnightly_projection(self):
-        result=self.calculate(taxable=4000,weekly_nis=109.4,frequency="FORTNIGHTLY")
-        self.assertEqual(result["periods"],26)
-        self.assertAlmostEqual(result["amount"],96.3253846154,places=7)
+        result=self.calculate(taxable=4000,weekly_nis=109.4,frequency="FORTNIGHTLY",
+                              start=date(2026,1,5), end=date(2026,1,18))
+        self.assertEqual(result["periods"],25)
+        self.assertAlmostEqual(result["amount"],61.71,places=7)
 
     def test_53_monday_year(self):
         self.assertEqual(math_rules.mondays_between(date(2029,1,1),date(2029,12,31)),53)
@@ -81,20 +82,20 @@ class StatutoryProjectionValidation(unittest.TestCase):
     def test_new_weekly_starter_only_projects_remaining_year(self):
         result = self.calculate(taxable=2000, frequency='WEEKLY', weekly_nis=109.4,
                                 start=date(2026,7,6), end=date(2026,7,12))
-        self.assertEqual(result['periods'], 26)
-        self.assertEqual(result['annual_gross'], 52000)
+        self.assertEqual(result['periods'], 25)
+        self.assertEqual(result['annual_gross'], 50000)
         self.assertEqual(result['amount'], 0)
 
     def test_fortnight_projection_never_has_half_a_payment(self):
         result = self.calculate(taxable=4000, frequency='FORTNIGHTLY', weekly_nis=109.4,
                                 start=date(2026,12,14), end=date(2026,12,27), previous_periods=24)
-        self.assertEqual(result['periods'], 2)
+        self.assertEqual(result['periods'], 1)
 
     def test_personal_allowance_and_upper_band_boundaries(self):
         for gross, annual_tax in [(90000,0), (90000.12,.03), (1090000,250000), (1090010,250003)]:
             with self.subTest(gross=gross):
-                result = self.calculate(taxable=gross/12, weekly_nis=0)
-                self.assertAlmostEqual(result['amount']*12, annual_tax, places=7)
+                result = self.calculate(taxable=gross, weekly_nis=0, start=date(2026,12,1), end=date(2026,12,31))
+                self.assertAlmostEqual(result['amount'], annual_tax, places=7)
 
     def test_pension_and_nis_share_one_cap(self):
         for pension, relief in [(0,4440.8),(55000,59440.8),(60000,60000),(100000,60000)]:
@@ -152,6 +153,74 @@ class DatedContributionTests(unittest.TestCase):
             current_nis=488, future_nis=0, frequency='MONTHLY',
             start=date(2026,12,1), end=date(2026,12,31), previous_nis=5856)
         self.assertEqual(result['annual_nis'], 6344)
+
+
+class PaymentCalendarTests(unittest.TestCase):
+    def test_final_weekly_pay_settles_actual_year_without_january_payment(self):
+        result = math_rules.projected_paye(taxable=2000, one_off=0, weekly_nis=109.4,
+            frequency='WEEKLY', start=date(2026,12,21), end=date(2026,12,27),
+            previous_taxable=100000, previous_nis=5470, previous_paye=1984)
+        self.assertEqual(result['periods'], 1)
+        self.assertEqual(result['annual_gross'], 102000)
+        self.assertAlmostEqual(result['annual_nis'], 5579.4)
+        self.assertAlmostEqual(result['amount'], 39.605)
+
+    def test_lagged_weekly_pay_forecasts_only_periods_paid_this_year(self):
+        final_day = math_rules.projected_contribution_end('WEEKLY',
+            date(2026,12,14), date(2026,12,20), date(2026,12,24))
+        self.assertEqual(final_day, date(2026,12,27))
+        periods, weeks = math_rules.projection_periods('WEEKLY', date(2026,12,14),
+            date(2026,12,24), period_end=date(2026,12,20))
+        self.assertEqual((periods, weeks), (2,2))
+
+    def test_payment_weekday_can_give_52_or_53_paydays(self):
+        self.assertEqual(math_rules.projection_periods('WEEKLY', date(2026,1,1), date(2026,1,1))[0],53)
+        self.assertEqual(math_rules.projection_periods('WEEKLY', date(2026,1,5), date(2026,1,5))[0],52)
+        self.assertEqual(math_rules.projection_periods('WEEKLY', date(2026,1,5), date(2026,1,11))[0],51)
+
+    def test_complete_regular_calendars_reconcile_to_actual_annual_tax(self):
+        from calendar import monthrange
+        from datetime import timedelta
+        from decimal import Decimal, ROUND_HALF_UP
+        # Independently enumerate actual paydays; never use the implementation's
+        # remaining-period helper to manufacture expected annual liabilities.
+        calendars = {}
+        for frequency, days, gross, rate in [('WEEKLY',7,2000,109.4), ('FORTNIGHTLY',14,4000,109.4)]:
+            rows=[]; start=date(2026,1,5)
+            while True:
+                end=start+timedelta(days=days-1)
+                if end.year != 2026: break
+                rows.append((start,end,gross,rate))
+                start=end+timedelta(days=1)
+            calendars[frequency]=rows
+        calendars['SEMI_MONTHLY']=[
+            (date(2026,m,a),date(2026,m,b),4750,122)
+            for m in range(1,13) for a,b in [(1,15),(16,monthrange(2026,m)[1])]]
+        for frequency, rows in calendars.items():
+            taxable=nis=paye=0
+            for index,(start,end,gross,rate) in enumerate(rows):
+                current_nis=sum(rate for d in range((end-start).days+1)
+                    if (start+timedelta(days=d)).weekday()==0)
+                result=math_rules.projected_paye(taxable=gross,one_off=0,weekly_nis=rate,
+                    current_nis=current_nis,current_weeks=round(current_nis/rate),
+                    frequency=frequency,start=start,end=end,
+                    previous_taxable=taxable,previous_nis=nis,previous_paye=paye,previous_periods=index)
+                taxable+=gross; nis+=current_nis
+                paye+=float(Decimal(str(result['amount'])).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
+            liability=max(0,taxable-90000-.7*nis)*.25
+            expected=float(Decimal(str(liability)).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
+            with self.subTest(frequency=frequency):
+                self.assertAlmostEqual(paye,expected,places=2)
+                self.assertEqual(result['periods'],1)
+
+    def test_opening_balances_have_a_strict_same_year_cutoff(self):
+        from types import SimpleNamespace
+        profile=SimpleNamespace(opening_ytd_year=2026,opening_ytd_date=date(2026,5,31),opening_paye=100)
+        self.assertTrue(math_rules.opening_applies(profile,date(2026,6,1)))
+        for day in [date(2026,5,31),date(2026,1,31),date(2027,6,1)]:
+            self.assertFalse(math_rules.opening_applies(profile,day))
+        profile.opening_ytd_date=None
+        self.assertFalse(math_rules.opening_applies(profile,date(2026,6,1)))
 
 
 if __name__ == "__main__":

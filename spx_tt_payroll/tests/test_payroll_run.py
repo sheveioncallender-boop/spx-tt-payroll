@@ -170,7 +170,7 @@ class TestTTPayrollRun(TransactionCase):
     def test_period_paye_matches_five_monday_month_benchmark(self):
         employee = self._create_benchmark_employee("PAYE Five Monday Employee")
         self.env["spx.tt.employee.statutory.profile"].create({
-            "employee_id": employee.id, "opening_ytd_year": 2026,
+            "employee_id": employee.id, "opening_ytd_year": 2026, "opening_ytd_date": "2026-05-31",
             "opening_period_count": 5, "opening_taxable_earnings": 47500,
             "opening_employee_nis": 2562, "opening_paye": 2037.40,
         })

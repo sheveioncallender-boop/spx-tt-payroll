@@ -270,7 +270,7 @@ class TestCalculationFixes(TransactionCase):
         self.assertEqual(dashboard.critical_alert_count,
                          len(codes - {"pending_overtime", "payable_hours_short", "attendance_not_confirmed"}))
 
-    def test_hourly_weekly_native_clockings_match_calculator(self):
+    def test_hourly_weekly_native_clockings_use_actual_pay_calendar(self):
         self._january_clockings()
         weekly = self.env.ref("spx_tt_payroll.pay_frequency_weekly")
         self.employee.write({"tt_pay_type": "hourly", "tt_hourly_rate": 50,
@@ -290,8 +290,8 @@ class TestCalculationFixes(TransactionCase):
         self.assertAlmostEqual(line.employee_nis_amount, 109.40, places=2)
         self.assertAlmostEqual(line.employer_nis_amount, 218.80, places=2)
         self.assertAlmostEqual(line.health_surcharge_amount, 8.25, places=2)
-        self.assertAlmostEqual(line.paye_amount, 48.16, places=2)
-        self.assertAlmostEqual(line.net_pay, 1834.19, places=2)
+        self.assertAlmostEqual(line.paye_amount, 39.68, places=2)
+        self.assertAlmostEqual(line.net_pay, 1842.67, places=2)
 
     def test_recurring_items_refresh_without_duplication(self):
         recurring = self.env["spx.tt.employee.pay.item"].create([

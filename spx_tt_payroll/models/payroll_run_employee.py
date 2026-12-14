@@ -5,7 +5,10 @@ import pytz
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 
-from .calculation_math import monday_dates, projected_paye, td1_is_current
+from .calculation_math import (
+    has_opening_balances, monday_dates, opening_applies, projected_contribution_end,
+    projected_paye, td1_is_current,
+)
 from .calculation_security import INTERNAL, WORKFLOW, internal
 
 
@@ -557,7 +560,8 @@ class TTPayrollRunEmployee(models.Model):
             "health_surcharge": 0.0,
             "period_count": 0,
         }
-        if profile and profile.opening_ytd_year == year:
+        use_opening = opening_applies(profile, self.run_id.payment_date)
+        if use_opening:
             values.update(
                 {
                     "taxable": profile.opening_taxable_earnings,
@@ -567,8 +571,7 @@ class TTPayrollRunEmployee(models.Model):
                     "period_count": profile.opening_period_count,
                 }
             )
-        previous = self.search(
-            [
+        previous_domain = [
                 ("id", "!=", self.id),
                 ("employee_id", "=", self.employee_id.id),
                 ("company_id", "=", self.company_id.id),
@@ -577,7 +580,9 @@ class TTPayrollRunEmployee(models.Model):
                 ("run_id.state", "in", ["approved", "paid"]),
                 ("review_state", "not in", ["on_hold", "excluded"]),
             ]
-        )
+        if use_opening:
+            previous_domain.append(("run_id.payment_date", ">", profile.opening_ytd_date))
+        previous = self.search(previous_domain)
         values["taxable"] += sum(previous.mapped("taxable_earnings"))
         values["period_count"] += len(previous)
         for line in previous:
@@ -736,7 +741,9 @@ class TTPayrollRunEmployee(models.Model):
                 # payment must not carry the old NIS rate into the next year.
                 future_nis = 0.0
                 if not line.nis_exempt and not class_z and nis_table_available:
-                    for day in monday_dates(line.run_id.date_end + timedelta(days=1), date(payment_date.year, 12, 31)):
+                    forecast_end = projected_contribution_end(
+                        line._normal_frequency_code(), line.run_id.date_start, line.run_id.date_end, payment_date)
+                    for day in monday_dates(line.run_id.date_end + timedelta(days=1), forecast_end):
                         recurring_class = line._find_nis_class(recurring_nis_earnings, day)
                         if recurring_class:
                             future_nis += recurring_class["employee_weekly"]
@@ -745,7 +752,7 @@ class TTPayrollRunEmployee(models.Model):
                     weekly_nis=0.0, current_nis=employee_nis, current_weeks=len(contribution_dates),
                     future_nis=future_nis,
                     frequency=line._normal_frequency_code(),
-                    start=line.run_id.date_start, end=payment_date,
+                    start=line.run_id.date_start, end=payment_date, period_end=line.run_id.date_end,
                     previous_taxable=prior["taxable"], previous_nis=prior["employee_nis"],
                     previous_paye=prior["paye"], previous_periods=prior["period_count"],
                     personal_allowance=personal,
@@ -896,6 +903,47 @@ class TTPayrollRunEmployee(models.Model):
 
         payment_date = self.run_id.payment_date or self.run_id.date_end
         profile = self._get_statutory_profile()
+        if has_opening_balances(profile) and payment_date and profile.opening_ytd_year == payment_date.year:
+            cutoff = profile.opening_ytd_date
+            if not cutoff or cutoff.year != profile.opening_ytd_year:
+                add("opening_cutoff_missing", _("Opening balances need a date"),
+                    _("Enter Balances Through in the opening year. Undated opening balances have not been used in this calculation."),
+                    "statutory_profile", _("Open Statutory Details"), 43)
+            elif cutoff >= payment_date:
+                add("opening_cutoff_after_pay", _("This payment is already inside the opening period"),
+                    _("The payment date must be after Balances Through. Check the opening balances before approving a backdated payroll."),
+                    "statutory_profile", _("Open Statutory Details"), 43)
+            elif self.search_count([
+                ("id", "!=", self.id), ("employee_id", "=", self.employee_id.id),
+                ("company_id", "=", self.company_id.id),
+                ("run_id.state", "in", ["approved", "paid"]),
+                ("review_state", "not in", ["on_hold", "excluded"]),
+                ("run_id.payment_date", ">=", date(payment_date.year, 1, 1)),
+                ("run_id.payment_date", "<=", cutoff),
+            ], limit=1):
+                add("opening_history_overlap", _("Opening balances overlap completed payroll"),
+                    _("This employee has completed TT Payroll payments inside the opening period. Reconcile the migration balances and cutoff before approval. Earlier payments have not been added twice."),
+                    "statutory_profile", _("Open Statutory Details"), 43)
+        elif has_opening_balances(profile) and not profile.opening_ytd_year:
+            add("opening_year_missing", _("Opening balances need a year"),
+                _("Choose the year and Balances Through date for the opening amounts."),
+                "statutory_profile", _("Open Statutory Details"), 43)
+        frequency = self.run_id.pay_frequency_id.code
+        if payment_date and frequency in ("MONTHLY", "SEMI_MONTHLY"):
+            period_end = self.run_id.date_end
+            same_slot = (payment_date.year, payment_date.month) == (period_end.year, period_end.month)
+            if frequency == "SEMI_MONTHLY":
+                same_slot = same_slot and (payment_date.day <= 15) == (period_end.day <= 15)
+            if not same_slot:
+                add("irregular_payment_calendar", _("Payment timing needs a payroll calendar"),
+                    _("This monthly or semi-monthly payment falls outside its usual period. A dated payment calendar is needed to forecast annual PAYE accurately."),
+                    "calculation", _("Review Calculation"), 44)
+        if not (profile and profile.paye_exempt) and self.item_line_ids.filtered(
+            lambda item: item.category == "earning" and not item.exclude_from_paye and item.one_off and item.amount > 0
+        ):
+            add("exceptional_paye_timing", _("One-off PAYE withholding needs validation"),
+                _("The draft spreads projected tax over remaining pays, matching the reference calculator. Withholding timing for exceptional payments needs an IRD worked example before this payroll can be approved."),
+                "calculation", _("Review Calculation"), 44)
         if payment_date and payment_date.year != 2026:
             add("unsupported_statutory_year", _("Statutory rules need validation for this payroll year"),
                 _("This build validates 2026 payroll rules. Update the validated PAYE, NIS and Health Surcharge rules before approving another year, including employees with an NIS exemption."),
@@ -1195,6 +1243,8 @@ class TTPayrollRunEmployee(models.Model):
         "item_line_ids.source",
         "item_line_ids.category",
         "item_line_ids.statutory_code",
+        "item_line_ids.one_off",
+        "item_line_ids.exclude_from_paye",
         "review_state",
     )
     def _compute_issues_and_status(self):
@@ -2004,16 +2054,17 @@ class TTPayrollRunEmployee(models.Model):
         payment_date = self.run_id.payment_date or self.run_id.date_end
         year = payment_date.year if payment_date else fields.Date.context_today(self).year
         profile = self._get_statutory_profile()
+        use_opening = opening_applies(profile, payment_date)
         ytd = {
-            "income": profile.opening_income if profile and profile.opening_ytd_year == year else 0.0,
-            "additions": profile.opening_additions if profile and profile.opening_ytd_year == year else 0.0,
-            "gross": profile.opening_gross if profile and profile.opening_ytd_year == year else 0.0,
-            "paye": profile.opening_paye if profile and profile.opening_ytd_year == year else 0.0,
-            "hsur": profile.opening_health_surcharge if profile and profile.opening_ytd_year == year else 0.0,
-            "nis": profile.opening_employee_nis if profile and profile.opening_ytd_year == year else 0.0,
-            "deductions": profile.opening_other_deductions if profile and profile.opening_ytd_year == year else 0.0,
-            "loans": profile.opening_loans if profile and profile.opening_ytd_year == year else 0.0,
-            "net": profile.opening_net if profile and profile.opening_ytd_year == year else 0.0,
+            "income": profile.opening_income if use_opening else 0.0,
+            "additions": profile.opening_additions if use_opening else 0.0,
+            "gross": profile.opening_gross if use_opening else 0.0,
+            "paye": profile.opening_paye if use_opening else 0.0,
+            "hsur": profile.opening_health_surcharge if use_opening else 0.0,
+            "nis": profile.opening_employee_nis if use_opening else 0.0,
+            "deductions": profile.opening_other_deductions if use_opening else 0.0,
+            "loans": profile.opening_loans if use_opening else 0.0,
+            "net": profile.opening_net if use_opening else 0.0,
         }
         previous_domain = [
             ("employee_id", "=", self.employee_id.id),
@@ -2026,6 +2077,8 @@ class TTPayrollRunEmployee(models.Model):
         ]
         if payment_date:
             previous_domain.append(("run_id.payment_date", "<=", payment_date))
+        if use_opening:
+            previous_domain.append(("run_id.payment_date", ">", profile.opening_ytd_date))
         previous_lines = self.search(previous_domain)
         for previous in previous_lines:
             ytd["income"] += previous._payslip_section_total("wage")
