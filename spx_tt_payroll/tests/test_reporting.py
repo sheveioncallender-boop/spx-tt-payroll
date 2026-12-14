@@ -5,7 +5,7 @@ from zipfile import ZipFile
 from unittest.mock import patch
 
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase, new_test_user
+from odoo.tests.common import HttpCase, new_test_user
 from odoo.exceptions import AccessError, UserError, ValidationError
 from . import test_calculation_fixes as calculations
 from . import test_supplement as supplements
@@ -13,7 +13,7 @@ from . import test_statutory_resolution as directions
 
 
 @tagged('post_install', '-at_install')
-class TestPayrollReporting(TransactionCase):
+class TestPayrollReporting(HttpCase):
     new_run = calculations.TestCalculationFixes.new_run
     full_pay = calculations.TestCalculationFixes.full_pay
     regular = supplements.TestPayrollSupplement.regular
