@@ -216,7 +216,7 @@ for gross,cycle,weeks,hs in [(0,'MONTHLY',4,0),(469.99,'MONTHLY',4,19.2),(470,'M
     check(f'Health Surcharge boundary {cycle} {gross}', hs,
           lambda gross=gross,cycle=cycle,weeks=weeks:calculate(make_line(gross,cycle,weeks))['health_surcharge'],'statutory')
 for birthday,employee_nis,employer_nis,hs in [(date(2010,2,1),0,73.2,0),
-     (date(2010,1,31),488,976,33),(date(1966,1,31),488,976,0),(date(1961,1,31),0,73.2,0)]:
+     (date(2010,1,19),244,524.6,16.5),(date(1966,1,19),488,976,16.5),(date(1961,1,19),244,524.6,0)]:
     check(f'Age boundary DOB {birthday}', (employee_nis,employer_nis,hs),
           lambda birthday=birthday:tuple(calculate(make_line(employee_id=NS(id=1,birthday=birthday)))[k]
            for k in ['employee_nis','employer_nis','health_surcharge']), 'statutory')

@@ -35,6 +35,7 @@ class TTEmployeeStatutoryProfile(models.Model):
     )
     paye_exempt = fields.Boolean(string="PAYE Exempt")
     td1_approved = fields.Boolean(string="TD1 Confirmed")
+    td1_reference = fields.Char(string="BIR / TD1 Certificate Reference")
     td1_effective_date = fields.Date(string="TD1 Effective Date")
     td1_expiry_date = fields.Date(string="TD1 Expiry Date")
     use_personal_allowance_override = fields.Boolean(
@@ -81,9 +82,16 @@ class TTEmployeeStatutoryProfile(models.Model):
     nis_treatment_to = fields.Date(string='Last Contribution Sunday')
     nis_treatment_reference = fields.Char(string='NIB / Coverage Reference',
         help='Record the evidence establishing insurability, apprenticeship or NIB benefit receipt. Ordinary Odoo leave approval alone does not establish NIB benefit receipt.')
+    nis_age_16_week = fields.Date(string='First Normal NIS Week at 16')
+    nis_age_65_week = fields.Date(string='First Class Z Week at 65')
+    health_age_16_week = fields.Date(string='First Health Surcharge Week at 16')
+    health_age_60_week = fields.Date(string='First Exempt Health Surcharge Week at 60')
+    age_treatment_reference = fields.Char(string='Age-Transition Confirmation Reference',
+        help='Confirm the applicable contribution Monday with NIB/BIR for a birthday during a week. Monday birthdays are handled automatically. This is not a general exemption.')
 
     def _check_nis_treatment_access(self, values):
-        if (set(values) & {'nis_special_treatment', 'nis_treatment_from', 'nis_treatment_to', 'nis_treatment_reference'}
+        if (set(values) & {'nis_special_treatment', 'nis_treatment_from', 'nis_treatment_to', 'nis_treatment_reference',
+                          'nis_age_16_week', 'nis_age_65_week', 'health_age_16_week', 'health_age_60_week', 'age_treatment_reference'}
                 and not self.env.user.has_group('spx_tt_payroll.group_tt_payroll_manager')):
             raise AccessError(_('Only a Payroll Manager can confirm special NIS coverage.'))
 
@@ -96,6 +104,26 @@ class TTEmployeeStatutoryProfile(models.Model):
     def write(self, values):
         self._check_nis_treatment_access(values)
         return super().write(values)
+
+    @api.constrains('nis_age_16_week', 'nis_age_65_week', 'health_age_16_week', 'health_age_60_week', 'age_treatment_reference', 'employee_id')
+    def _check_age_weeks(self):
+        from datetime import timedelta
+        for record in self:
+            for field, age in [('nis_age_16_week',16), ('nis_age_65_week',65),
+                               ('health_age_16_week',16), ('health_age_60_week',60)]:
+                week = record[field]
+                if not week:
+                    continue
+                birthday = record.employee_id.birthday
+                if not birthday or not (record.age_treatment_reference or '').strip():
+                    raise ValidationError(_('A date of birth and supporting confirmation reference are required for an age-transition week.'))
+                try:
+                    transition = birthday.replace(year=birthday.year + age)
+                except ValueError:
+                    transition = birthday.replace(year=birthday.year + age, day=28)
+                first = transition - timedelta(days=transition.weekday())
+                if week not in (first, first + timedelta(days=7)):
+                    raise ValidationError(_('Use the confirmed Monday of the birthday week or the following week. Other determinations must be recorded against the specific payment.'))
 
     @api.constrains('nis_special_treatment', 'nis_treatment_from', 'nis_treatment_to', 'nis_treatment_reference')
     def _check_nis_treatment(self):

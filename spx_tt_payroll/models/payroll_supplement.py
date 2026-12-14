@@ -179,7 +179,7 @@ class PayrollSupplementEmployee(models.Model):
         age = self._employee_age_on_payment_date()
         class_z = ((age is not False and (age < 16 or age >= 65))
                    or (profile and profile.retirement_pension_recipient))
-        if not self.nis_exempt and not class_z:
+        if not self.nis_exempt:
             insurable = sum(recurring.filtered('nis_applicable').mapped('amount'))
             final_day = projected_contribution_end(self._normal_frequency_code(), base_run.date_start,
                                                    base_run.date_end, base_run.payment_date)

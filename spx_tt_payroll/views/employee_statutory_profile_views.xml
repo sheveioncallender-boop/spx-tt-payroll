@@ -17,6 +17,7 @@
                             <field name="resident"/>
                             <field name="paye_exempt"/>
                             <field name="td1_approved"/>
+                            <field name="td1_reference" invisible="not td1_approved"/>
                             <field name="td1_effective_date" invisible="not td1_approved" required="td1_approved"/>
                             <field name="td1_expiry_date" invisible="not td1_approved" required="td1_approved"/>
                             <field name="use_personal_allowance_override"/>
@@ -32,6 +33,10 @@
                             <field name="nis_treatment_from" invisible="nis_special_treatment == 'normal'"/>
                             <field name="nis_treatment_to" invisible="nis_special_treatment == 'normal'"/>
                             <field name="nis_treatment_reference" invisible="nis_special_treatment == 'normal'"/>
+                            <separator string="Confirmed Age-Transition Weeks"/>
+                            <field name="nis_age_16_week"/><field name="nis_age_65_week"/>
+                            <field name="health_age_16_week"/><field name="health_age_60_week"/>
+                            <field name="age_treatment_reference"/>
                             <div class="text-muted">
                                 Employees under 16 or aged 65 and over are automatically treated as Class Z for NIS. Employees under 16 or aged 60 and over are automatically exempt from Health Surcharge.
                             </div>

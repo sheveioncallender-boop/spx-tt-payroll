@@ -37,6 +37,17 @@ NIS_2026_CLASSES = (
     ("XVI", 3138.00, None, 13600.00, None, 169.50, 339.00, 25.43),
 )
 
+# Official prior schedule: September 5, 2016 to January 4, 2026.
+# Earnings bands are unchanged; the published rounded amounts are transcribed.
+NIS_2016_CLASSES = tuple(row[:5] + amounts for row, amounts in zip(NIS_2026_CLASSES, (
+    (11.90, 23.80, 1.79), (17.40, 34.80, 2.61), (23.30, 46.60, 3.50),
+    (30.10, 60.20, 4.52), (37.20, 74.40, 5.58), (45.10, 90.20, 6.77),
+    (53.20, 106.40, 7.98), (61.40, 122.80, 9.21), (70.40, 140.80, 10.56),
+    (79.60, 159.20, 11.94), (89.10, 178.20, 13.37), (99.40, 198.80, 14.91),
+    (110.20, 220.40, 16.53), (122.10, 244.20, 18.32), (133.30, 266.60, 20.00),
+    (138.10, 276.20, 20.72),
+)))
+
 NIS_2027_CLASSES = (
     ("I", 200.00, 339.99, 867.00, 1472.99, 17.30, 34.60, 2.60),
     ("II", 340.00, 449.99, 1473.00, 1949.99, 25.30, 50.60, 3.80),
@@ -520,6 +531,8 @@ class TTPayrollRunEmployee(models.Model):
         self.ensure_one()
         if not contribution_date:
             return False
+        if date(2016, 9, 5) <= contribution_date < NIS_2026_EFFECTIVE_DATE:
+            return NIS_2016_CLASSES
         if NIS_2026_EFFECTIVE_DATE <= contribution_date < NIS_2026_END_DATE:
             return NIS_2026_CLASSES
         if NIS_2026_END_DATE <= contribution_date < NIS_VALIDATED_UNTIL:
@@ -549,6 +562,34 @@ class TTPayrollRunEmployee(models.Model):
                 }
         return False
 
+    def _age_transition_week(self, kind, age):
+        self.ensure_one()
+        birthday = self.employee_id.birthday
+        if not birthday:
+            return False, False
+        try:
+            transition = birthday.replace(year=birthday.year + age)
+        except ValueError:
+            transition = birthday.replace(year=birthday.year + age, day=28)
+        if transition.weekday() == 0:
+            return transition, True
+        profile = self._get_statutory_profile()
+        week = getattr(profile, '%s_age_%s_week' % (kind, age), False) if profile else False
+        first = transition - timedelta(days=transition.weekday())
+        if (week and profile.age_treatment_reference and week in (first, first + timedelta(days=7))):
+            return week, True
+        # Draft-only fallback. The attention check requires confirmation when
+        # the transition affects this period or its annual NIS forecast.
+        return first + timedelta(days=7), False
+
+    def _nis_class_z_on(self, contribution_date):
+        profile = self._get_statutory_profile()
+        if profile and profile.retirement_pension_recipient:
+            return True
+        start, _confirmed = self._age_transition_week('nis', 16)
+        end, _confirmed = self._age_transition_week('nis', 65)
+        return bool(start and end and (contribution_date < start or contribution_date >= end))
+
     def _nis_week_values(self, earnings, contribution_date):
         """Dated contribution treatment; confirmed exceptions never change HR leave."""
         self.ensure_one()
@@ -570,9 +611,7 @@ class TTPayrollRunEmployee(models.Model):
             return (0.0, 0.0, 'Not insurable' if treatment == 'not_insurable' else 'Below Class I')
         # A confirmed low-earnings decision cannot exempt earnings which reach
         # the normal insurable threshold.
-        age = self._employee_age_on_payment_date()
-        class_z = bool((age is not False and (age < 16 or age >= 65))
-                       or (profile and profile.retirement_pension_recipient))
+        class_z = self._nis_class_z_on(contribution_date)
         return (0.0 if class_z else row['employee_weekly'],
                 row['class_z_weekly'] if class_z else row['employer_weekly'],
                 ('Class Z / Class ' if class_z else 'Class ') + row['name'])
@@ -728,9 +767,12 @@ class TTPayrollRunEmployee(models.Model):
 
             health_exempt = bool(
                 line.health_surcharge_exempt
-                or (age is not False and (age < 16 or age >= 60))
                 or (profile and profile.pension_only_income)
             )
+            health_start, health_start_confirmed = line._age_transition_week('health', 16)
+            health_end, health_end_confirmed = line._age_transition_week('health', 60)
+            health_weeks = sum(1 for day in contribution_dates if
+                (not health_start or day >= health_start) and (not health_end or day < health_end))
             # PAYE exclusions do not reduce Health Surcharge emoluments. The
             # user-facing exception is intentionally PAYE-only.
             equivalent = line._equivalent_statutory_earnings(gross_earnings)
@@ -744,11 +786,11 @@ class TTPayrollRunEmployee(models.Model):
                     else equivalent["amount"] > TT_HEALTH_SURCHARGE_WEEKLY_THRESHOLD
                 )
                 health_rate = TT_HEALTH_SURCHARGE_STANDARD if high_rate else TT_HEALTH_SURCHARGE_LOW
-                health_amount = health_rate * weeks
+                health_amount = health_rate * health_weeks
                 health_note = _(
                     "Health Surcharge: %s week(s) × TT$%.2f. Equivalent %s emoluments TT$%.2f."
-                ) % (weeks, health_rate, equivalent["basis"], equivalent["amount"])
-            line._set_statutory_line("health_surcharge", health_amount, _("%s week(s)") % weeks, health_note)
+                ) % (health_weeks, health_rate, equivalent["basis"], equivalent["amount"])
+            line._set_statutory_line("health_surcharge", health_amount, _("%s week(s)") % health_weeks, health_note)
 
             if profile and profile.paye_exempt:
                 paye_amount = 0.0
@@ -771,7 +813,7 @@ class TTPayrollRunEmployee(models.Model):
                     lambda item: item.nis_applicable and not item.one_off
                 ).mapped("amount"))
                 regular_current_nis = employee_nis
-                if one_off and not line.nis_exempt and not class_z and nis_table_available:
+                if one_off and not line.nis_exempt and nis_table_available:
                     regular_nis_earnings = sum(earnings.filtered(
                         lambda item: item.nis_applicable and not (item.one_off and not item.exclude_from_paye)
                     ).mapped("amount"))
@@ -782,7 +824,7 @@ class TTPayrollRunEmployee(models.Model):
                 # Forecast relief from dated future contributions. A delayed
                 # payment must not carry the old NIS rate into the next year.
                 future_nis = 0.0
-                if not line.nis_exempt and not class_z and nis_table_available:
+                if not line.nis_exempt and nis_table_available:
                     forecast_end = projected_contribution_end(
                         line._normal_frequency_code(), line.run_id.date_start, line.run_id.date_end, payment_date)
                     for day in monday_dates(line.run_id.date_end + timedelta(days=1), forecast_end):
@@ -986,7 +1028,9 @@ class TTPayrollRunEmployee(models.Model):
                 _("This build covers ordinary employment PAYE for 2026 and 2027 under the published rules checked on 14 December 2026. Other years need updated statutory validation, including employees with an NIS exemption."),
                 "calculation", _("Review Calculation"), 44)
         if (payment_date and payment_date.year == 2027 and profile
-                and (profile.retirement_pension_recipient or profile.pension_only_income)):
+                and (profile.retirement_pension_recipient or profile.pension_only_income)
+                and not (td1_is_current(profile, payment_date) and profile.resident
+                         and profile.use_personal_allowance_override and (profile.td1_reference or '').strip())):
             add("pensioner_2027_policy", _("2027 pensioner tax treatment needs confirmation"),
                 _("The announced pensioner allowance is separate from ordinary employment PAYE. This build has not validated the final eligibility rules. Keep this payment in Draft until that treatment is supported."),
                 "statutory_profile", _("Open Statutory Details"), 44)
@@ -997,7 +1041,7 @@ class TTPayrollRunEmployee(models.Model):
                 "calculation", _("Review Calculation"), 45)
         elif not self.nis_exempt and not all(self._nis_table_for_date(day) for day in contribution_dates):
             add("unsupported_nis_date", _("NIS rate table is unavailable for a contribution week"),
-                _("NIS uses the contribution weeks in the payroll period, not its payment date. Validated tables cover Mondays from 5 January 2026 through December 2027. Update the table before approval."),
+                _("NIS uses the contribution weeks in the payroll period, not its payment date. Validated tables cover Mondays from 5 September 2016 through December 2027. Update the table before approval."),
                 "calculation", _("Review Calculation"), 45)
         if profile and not td1_is_current(profile, payment_date) and any([
             profile.use_personal_allowance_override, profile.personal_allowance_override, profile.approved_pension_annuity_annual,
@@ -1027,13 +1071,20 @@ class TTPayrollRunEmployee(models.Model):
                     transition = birthday.replace(year=birthday.year + age_limit)
                 except ValueError:
                     transition = birthday.replace(year=birthday.year + age_limit, day=28)
-                if self.run_id.date_start < transition <= payment_date:
+                nis_needs_confirmation = (age_limit in (16, 65) and not self.nis_exempt
+                    and not (profile and profile.retirement_pension_recipient)
+                    and not self._age_transition_week('nis', age_limit)[1])
+                health_needs_confirmation = (age_limit in (16, 60) and not self.health_surcharge_exempt
+                    and not (profile and profile.pension_only_income)
+                    and not self._age_transition_week('health', age_limit)[1])
+                if (self.run_id.date_start < transition <= payment_date
+                        and (nis_needs_confirmation or health_needs_confirmation)):
                     add("statutory_age_transition", _("An age exemption changes during this payroll"),
                         _("The employee reaches age %s during this period. Contribution allocation for this transition needs statutory validation before this payroll can be approved.") % age_limit,
                         "statutory_profile", _("Open Statutory Details"), 48)
                     break
-                if (age_limit in (16, 65) and not self.nis_exempt
-                        and not (profile and (profile.paye_exempt or profile.retirement_pension_recipient))
+                if (nis_needs_confirmation
+                        and not (profile and profile.paye_exempt)
                         and payment_date < transition <= projected_contribution_end(
                             self._normal_frequency_code(), self.run_id.date_start,
                             self.run_id.date_end, payment_date)):
@@ -1048,14 +1099,14 @@ class TTPayrollRunEmployee(models.Model):
         crosses_year = payment_date and (payment_date.year != self.run_id.date_start.year
                                         or payment_date.year != self.run_id.date_end.year)
         supported_crossing = (
-            payment_date and payment_date.year == 2027
-            and self.run_id.date_start.year == 2026
+            payment_date and payment_date.year in (2026, 2027)
+            and self.run_id.date_start.year == payment_date.year - 1
             and (regular_week_calendar(frequency, self.run_id.date_start, self.run_id.date_end, payment_date)
                  or regular_month_calendar(frequency, self.run_id.date_start, self.run_id.date_end, payment_date))
         )
         if crosses_year and not supported_crossing:
             add("cross_year_payroll", _("Payroll and payment dates cross a tax year"),
-                _("Complete regular cycles crossing from 2026 into a 2027 payment are supported within the following pay period. Other transitions require a documented statutory determination."),
+                _("Complete regular cycles crossing into a 2026 or 2027 payment are supported within the following pay period. Other transitions require a documented statutory determination."),
                 "calculation", _("Review Calculation"), 49)
         insurable = sum(self._statutory_earnings().filtered("nis_applicable").mapped("amount"))
         if (not self.nis_exempt and contribution_dates

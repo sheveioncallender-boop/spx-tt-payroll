@@ -409,13 +409,13 @@ class TestStatutoryValidation(TransactionCase):
                 self.assertAlmostEqual(line.employer_nis_amount, 218.80, places=2)
         run, line, _ = self.make_pay(2000, 'weekly', '2025-12-29', '2026-01-04')
         run.payment_date = '2026-01-05'
-        self.assertEqual(line.employee_nis_amount, 0)
+        self.assertEqual(line.employee_nis_amount, 89.10)
         codes = {i['code'] for i in line._get_attention_items()}
-        self.assertIn('unsupported_nis_date', codes)
+        self.assertNotIn('unsupported_nis_date', codes)
         self.assertNotIn('nis_below_class_one', codes)
 
     def test_missing_table_cannot_create_partial_nis_total(self):
-        _, line, _ = self.make_pay(4000, 'fortnightly', '2025-12-29', '2026-01-11')
+        _, line, _ = self.make_pay(4000, 'fortnightly', '2016-08-29', '2016-09-11')
         self.assertEqual(line.employee_nis_amount, 0)
         self.assertEqual(line.employer_nis_amount, 0)
         self.assertIn('unsupported_nis_date', {i['code'] for i in line._get_attention_items()})

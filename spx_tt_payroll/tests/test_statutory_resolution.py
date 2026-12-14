@@ -127,7 +127,7 @@ class TestStatutoryResolution(TransactionCase):
         wizard=self.direction(line)
         officer=self.env['res.users'].create({'name':'Officer TEST','login':'statutory-officer-test',
             'group_ids':[(6,0,[self.env.ref('spx_tt_payroll.group_tt_payroll_officer').id])]})
-        with self.assertRaises((UserError,AccessError)):
+        with self.assertRaises(UserError):
             wizard.with_user(officer).action_apply()
 
     def test_monthly_arrears_uses_only_contributions_paid_in_year(self):
@@ -202,3 +202,78 @@ class TestStatutoryResolution(TransactionCase):
         self.assertAlmostEqual(sum(records.mapped('employee_nis_amount')),7428.80,places=2)
         self.assertAlmostEqual(sum(records.mapped('paye_amount')),4699.96,places=2)
         self.assertEqual(records[0]._payslip_summary_values(),first_snapshot)
+
+    def test_prior_schedule_all_classes_and_2026_first_week(self):
+        from datetime import date
+        expected=[(200,11.90,23.80,1.79),(340,17.40,34.80,2.61),(450,23.30,46.60,3.50),
+            (610,30.10,60.20,4.52),(760,37.20,74.40,5.58),(930,45.10,90.20,6.77),
+            (1120,53.20,106.40,7.98),(1300,61.40,122.80,9.21),(1490,70.40,140.80,10.56),
+            (1710,79.60,159.20,11.94),(1910,89.10,178.20,13.37),(2140,99.40,198.80,14.91),
+            (2380,110.20,220.40,16.53),(2630,122.10,244.20,18.32),(2920,133.30,266.60,20),
+            (3138,138.10,276.20,20.72)]
+        _,line,_=self.make_pay(2000,'weekly','2025-12-29','2026-01-04')
+        for minimum,ee,er,z in expected:
+            row=line._find_nis_class(minimum,date(2025,12,29))
+            self.assertEqual((row['employee_weekly'],row['employer_weekly'],row['class_z_weekly']),(ee,er,z))
+        self.assertEqual(line.employee_nis_amount,89.10)
+        self.assertNotIn('cross_year_payroll',self.codes(line))
+        self.assertNotIn('unsupported_nis_date',self.codes(line))
+
+    def test_monday_65_birthday_splits_nis_and_forecast_automatically(self):
+        self.employee.birthday='1961-01-19'
+        _,line,_=self.make_pay()
+        self.assertEqual(line.employee_nis_amount,244)
+        self.assertAlmostEqual(line.employer_nis_amount,488+2*18.30,places=2)
+        self.assertEqual(line.health_surcharge_amount,0)
+        self.assertAlmostEqual(line.paye_amount,(114000-90000-244*.7)*.25/12,places=2)
+        self.assertNotIn('statutory_age_transition',self.codes(line))
+        self.assertNotIn('nis_forecast_age_transition',self.codes(line))
+
+    def test_monday_60_birthday_splits_health_surcharge(self):
+        self.employee.birthday='1966-01-19'
+        _,line,_=self.make_pay()
+        self.assertEqual(line.health_surcharge_amount,16.50)
+        self.assertEqual(line.employee_nis_amount,488)
+        self.assertNotIn('statutory_age_transition',self.codes(line))
+
+    def test_confirmed_midweek_age_dates_drive_current_and_future_weeks(self):
+        self.employee.birthday='1961-06-17'
+        self.profile(nis_age_65_week='2026-06-15',age_treatment_reference='SYNTHETIC NIB week confirmation')
+        _,jan,_=self.make_pay()
+        self.assertNotIn('nis_forecast_age_transition',self.codes(jan))
+        # 23 contribution Mondays before the confirmed June 15 change.
+        self.assertAlmostEqual(jan.paye_amount,(114000-90000-23*122*.7)*.25/12,places=2)
+        _,june,_=self.make_pay(start='2026-06-01',end='2026-06-30')
+        self.assertEqual(june.employee_nis_amount,244)
+        self.assertAlmostEqual(june.employer_nis_amount,488+3*18.30,places=2)
+        self.assertNotIn('statutory_age_transition',self.codes(june))
+
+    def test_age_16_confirmation_controls_both_nis_and_health(self):
+        self.employee.birthday='2010-01-21'
+        self.profile(nis_age_16_week='2026-01-19',health_age_16_week='2026-01-26',
+                     age_treatment_reference='SYNTHETIC NIB/BIR confirmation')
+        _,line,_=self.make_pay()
+        self.assertEqual(line.employee_nis_amount,244)
+        self.assertAlmostEqual(line.employer_nis_amount,488+2*18.30,places=2)
+        self.assertEqual(line.health_surcharge_amount,8.25)
+        self.assertNotIn('statutory_age_transition',self.codes(line))
+
+    def test_invalid_age_confirmation_cannot_create_blanket_exemption(self):
+        self.employee.birthday='1961-06-17'
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            self.profile(nis_age_65_week='2026-01-05',age_treatment_reference='TEST')
+
+    def test_pensioner_uses_current_certified_allocation_not_budget_assumption(self):
+        self.employee.birthday='1960-01-01'
+        profile=self.profile(retirement_pension_recipient=True)
+        _,line,_=self.make_pay(start='2027-01-01',end='2027-01-31')
+        self.assertIn('pensioner_2027_policy',self.codes(line))
+        profile.write(dict(td1_approved=True,td1_effective_date='2027-01-01',td1_expiry_date='2027-12-31',
+            use_personal_allowance_override=True,personal_allowance_override=90000,
+            td1_reference='SYNTHETIC certificate allocating 90000 to this employment'))
+        self.assertNotIn('pensioner_2027_policy',self.codes(line))
+        self.assertEqual(line.paye_amount,500)
+        self.assertEqual(line.employee_nis_amount,0)
+        self.assertAlmostEqual(line.employer_nis_amount,86.76,places=2)
+        profile.td1_reference=False
+        self.assertIn('pensioner_2027_policy',self.codes(line))
