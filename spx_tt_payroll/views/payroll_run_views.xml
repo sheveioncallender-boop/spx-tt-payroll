@@ -89,11 +89,11 @@
                             class="btn-primary" invisible="state != 'approved'"
                             groups="spx_tt_payroll.group_tt_payroll_manager"/>
                     <button name="action_reset_to_draft" type="object" string="Reset to Draft"
-                            invisible="state not in ['attendance_review', 'calculated', 'under_review', 'approved', 'cancelled']"
+                            invisible="state not in ['attendance_review', 'calculated', 'under_review']"
                             confirm="Return this payroll run to Draft?"
                             groups="spx_tt_payroll.group_tt_payroll_manager"/>
                     <button name="action_cancel" type="object" string="Cancel"
-                            invisible="state in ['paid', 'cancelled']"
+                            invisible="state in ['approved', 'paid', 'cancelled']"
                             confirm="Cancel this payroll run?"
                             groups="spx_tt_payroll.group_tt_payroll_manager"/>
                     <field name="state" widget="statusbar"

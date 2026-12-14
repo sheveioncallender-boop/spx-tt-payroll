@@ -11,6 +11,8 @@ Employees, Attendances and Time Off workflows.
 - Refresh Employee Profile explains that taxes and contributions recalculate
   and that attendance and employee review must be confirmed again.
 - The technical statutory-code column is hidden by default in employer contributions.
+- Reset and Cancel actions are hidden for locked payrolls, matching the existing
+  server protection. This does not add a reopening workflow.
 
 The report regression test checks the configured symbol and a UTC-midnight
 boundary in America/Port_of_Spain. Existing calculation, native-record,
