@@ -19,7 +19,7 @@ RESOLVABLE = frozenset({
     'irregular_payment_calendar', 'unsupported_statutory_year', 'pensioner_2027_policy',
     'nis_partial_week', 'unsupported_nis_date', 'nonresident_tax_review',
     'statutory_age_transition', 'nis_forecast_age_transition', 'cross_year_payroll',
-    'nis_below_class_one', 'partial_employment_period',
+    'nis_below_class_one', 'partial_employment_period', 'supplement_status_change', 'supplement_exemption_change',
 })
 
 
@@ -152,12 +152,16 @@ class StatutoryDirectionWizard(models.TransientModel):
     _description = 'Record Statutory Determination'
     run_employee_id = fields.Many2one('spx.tt.payroll.run.employee', required=True, readonly=True)
     currency_id = fields.Many2one(related='run_employee_id.currency_id')
+    employee_id = fields.Many2one(related='run_employee_id.employee_id')
+    company_id = fields.Many2one(related='run_employee_id.company_id')
+    payroll_year = fields.Integer(related='run_employee_id.run_id.payroll_year')
     reference = fields.Char(string='Authority / Adviser Reference')
     reason = fields.Text(string='Treatment and Calculation Basis', required=True)
     evidence = fields.Binary(string='Supporting Document', attachment=False)
     evidence_name = fields.Char()
     confirmed = fields.Boolean(string='I checked these amounts and the supporting determination for this employee and payment')
     correction_of_id = fields.Many2one('spx.tt.payroll.run.employee', string='Original Paid Calculation',
+        domain="[('employee_id', '=', employee_id), ('company_id', '=', company_id), ('run_state', '=', 'paid'), ('run_id.payroll_year', '=', payroll_year), ('review_state', 'not in', ['on_hold', 'excluded'])]",
         help='Required for a documented refund or backdated contribution correction. The original paid payroll stays unchanged. Only the same employee, company and payment year are supported.')
     paye = fields.Monetary(string='PAYE', required=True)
     employee_nis = fields.Monetary(string='Employee NIS', required=True)

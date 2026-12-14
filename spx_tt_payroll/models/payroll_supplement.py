@@ -233,18 +233,21 @@ class PayrollSupplementEmployee(models.Model):
             add('supplement_exemption_change',_('Statutory exemption changed'),
                 _('This payment cannot reuse contribution allocation after the employee exemption changed. Reconcile the original treatment first.'))
         if base:
-            age = self._employee_age_on_payment_date()
-            profile = self._get_statutory_profile()
-            class_z = bool((age is not False and (age < 16 or age >= 65))
-                           or (profile and profile.retirement_pension_recipient))
-            original_z = base.employee_nis_amount == 0 and base.employer_nis_amount > 0
-            health_exempt = bool(self.health_surcharge_exempt
-                or (age is not False and (age < 16 or age >= 60))
-                or (profile and profile.pension_only_income))
-            if ((not base.nis_exempt and base.employer_nis_amount > 0 and class_z != original_z)
-                    or (base.gross_pay > 0 and health_exempt != (base.health_surcharge_amount == 0))):
-                add('supplement_status_change',_('Statutory status changed since the regular pay'),
-                    _('Reconcile the age or pension exemption before allocating an additional payment to this period.'))
+            original_earnings = base.item_line_ids.filtered(lambda item:item.category == 'earning')
+            insurable = sum(original_earnings.filtered('nis_applicable').mapped('amount'))
+            values = [self._nis_week_values(insurable, day) for day in self._nis_contribution_dates()]
+            expected_ee = self.currency_id.round(sum(value[0] for value in values))
+            expected_er = self.currency_id.round(sum(value[1] for value in values))
+            gross = sum(original_earnings.mapped('amount'))
+            equivalent = self._equivalent_statutory_earnings(gross)
+            threshold = 469.99 if equivalent['basis'] == 'monthly' else 109
+            expected_health = ((8.25 if equivalent['amount'] > threshold else 4.80)
+                               * len(self._health_contribution_weeks(insurable))) if gross > 0 else 0
+            if any(self.currency_id.compare_amounts(expected, actual) for expected, actual in (
+                    (expected_ee, base.employee_nis_amount), (expected_er, base.employer_nis_amount),
+                    (expected_health, base.health_surcharge_amount))):
+                add('supplement_status_change',_('Statutory treatment changed since the regular pay'),
+                    _('The current coverage or age settings no longer reproduce the original contributions. Reconcile the treatment with supporting evidence before allocating this additional payment.'))
         if not (self.run_id.supplement_reason or '').strip():
             add('supplement_reason',_('Enter the reason for this payment'),
                 _('Record the bonus or additional amount being paid on the payroll run.'))

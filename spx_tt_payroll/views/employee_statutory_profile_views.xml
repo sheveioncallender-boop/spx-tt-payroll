@@ -30,6 +30,15 @@
                         <group string="NIS and Health Surcharge">
                             <field name="retirement_pension_recipient"/>
                             <field name="pension_only_income"/>
+                            <div class="text-muted">
+                                Employees under 16 or aged 65 and over are automatically treated as Class Z for NIS. Employees under 16 or aged 60 and over are automatically exempt from Health Surcharge.
+                            </div>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Special Statutory Cases">
+                            <p class="text-muted">Use only where a confirmed coverage decision or age-transition week applies. Ordinary employee calculations use the standard rules.</p>
+                            <group>
                             <field name="nis_special_treatment"/>
                             <field name="nis_treatment_from" invisible="nis_special_treatment == 'normal'"/>
                             <field name="nis_treatment_to" invisible="nis_special_treatment == 'normal'"/>
@@ -38,11 +47,9 @@
                             <field name="nis_age_16_week"/><field name="nis_age_65_week"/>
                             <field name="health_age_16_week"/><field name="health_age_60_week"/>
                             <field name="age_treatment_reference"/>
-                            <div class="text-muted">
-                                Employees under 16 or aged 65 and over are automatically treated as Class Z for NIS. Employees under 16 or aged 60 and over are automatically exempt from Health Surcharge.
-                            </div>
-                        </group>
-                    </group>
+                            </group>
+                        </page>
+                    </notebook>
                     <group string="Opening Year-to-Date Balances">
                         <group>
                             <field name="opening_ytd_year"/>

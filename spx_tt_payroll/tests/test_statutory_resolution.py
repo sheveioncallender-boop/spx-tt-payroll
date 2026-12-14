@@ -51,10 +51,15 @@ class TestStatutoryResolution(TransactionCase):
 
     def test_low_earnings_not_insurable_does_not_exempt_higher_pay(self):
         self.treatment('not_insurable',end='2026-02-01')
+        self.employee.tt_nis_number=False
         _,line,earning=self.make_pay(amount=800)
         self.assertEqual(line.employee_nis_amount,0)
         self.assertNotIn('nis_below_class_one',self.codes(line))
+        self.assertNotIn('missing_nis',self.codes(line))
+        self.assertEqual(line.health_surcharge_amount,0)
         earning.manual_amount=9500
+        self.assertIn('missing_nis',self.codes(line))
+        self.assertEqual(line.health_surcharge_amount,33)
         self.assertEqual(line.employee_nis_amount,488)
         self.assertEqual(line.employer_nis_amount,976)
 
@@ -331,3 +336,14 @@ class TestStatutoryResolution(TransactionCase):
         with self.assertRaises(ValidationError), self.cr.savepoint():
             self.direction(line,correction_of_id=original.id,paye=-10,
                            employee_nis=0,employer_nis=0,health_surcharge=0).action_apply()
+
+    def test_bonus_after_mixed_age_period_uses_same_dated_treatment(self):
+        self.employee.birthday='1961-01-19'
+        base,original=supplement_cases.TestPayrollSupplement.regular(self)
+        run,line,_=supplement_cases.TestPayrollSupplement.supplement(self,base,amount=5000)
+        self.assertNotIn('supplement_status_change',self.codes(line))
+        # Only the two normal weeks have an employee contribution increment.
+        self.assertEqual(line.employee_nis_amount,95)
+        self.assertAlmostEqual(line.employer_nis_amount,190+2*(25.43-18.30),places=2)
+        supplement_cases.TestPayrollSupplement.complete(self,run,line)
+        self.assertEqual(original.employee_nis_amount,244)

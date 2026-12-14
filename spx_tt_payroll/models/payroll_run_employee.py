@@ -590,6 +590,17 @@ class TTPayrollRunEmployee(models.Model):
         end, _confirmed = self._age_transition_week('nis', 65)
         return bool(start and end and (contribution_date < start or contribution_date >= end))
 
+    def _health_contribution_weeks(self, nis_earnings):
+        profile = self._get_statutory_profile()
+        if self.health_surcharge_exempt or (profile and profile.pension_only_income):
+            return []
+        health_start, _start_confirmed = self._age_transition_week('health', 16)
+        health_end, _end_confirmed = self._age_transition_week('health', 60)
+        return [day for day in self._nis_contribution_dates() if
+                (not health_start or day >= health_start) and (not health_end or day < health_end)
+                and not (profile and profile._nis_treatment_on(day) == 'not_insurable'
+                         and not self._find_nis_class(nis_earnings, day))]
+
     def _nis_week_values(self, earnings, contribution_date):
         """Dated contribution treatment; confirmed exceptions never change HR leave."""
         self.ensure_one()
@@ -769,10 +780,7 @@ class TTPayrollRunEmployee(models.Model):
                 line.health_surcharge_exempt
                 or (profile and profile.pension_only_income)
             )
-            health_start, health_start_confirmed = line._age_transition_week('health', 16)
-            health_end, health_end_confirmed = line._age_transition_week('health', 60)
-            health_weeks = sum(1 for day in contribution_dates if
-                (not health_start or day >= health_start) and (not health_end or day < health_end))
+            health_weeks = len(line._health_contribution_weeks(nis_earnings))
             # PAYE exclusions do not reduce Health Surcharge emoluments. The
             # user-facing exception is intentionally PAYE-only.
             equivalent = line._equivalent_statutory_earnings(gross_earnings)
@@ -1184,7 +1192,10 @@ class TTPayrollRunEmployee(models.Model):
                 _("Open Statutory Details"),
                 50,
             )
-        if not self.nis_exempt and not self.nis_number:
+        confirmed_not_insurable = bool(profile and contribution_dates and all(
+            profile._nis_treatment_on(day) == 'not_insurable' and not self._find_nis_class(insurable, day)
+            for day in contribution_dates))
+        if not self.nis_exempt and not self.nis_number and not confirmed_not_insurable:
             add(
                 "missing_nis",
                 _("NIS number is missing"),
