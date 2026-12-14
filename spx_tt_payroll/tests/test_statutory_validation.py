@@ -587,10 +587,10 @@ class TestStatutoryValidation(TransactionCase):
         self.assertAlmostEqual(line.employee_nis_amount,678,places=2)
         self.assertAlmostEqual(line.paye_amount,654.71,places=2)
 
-    def test_lagged_monthly_pay_requires_calendar_validation(self):
+    def test_lagged_monthly_pay_still_requires_attendance_review(self):
         run, line, _ = self.make_pay()
         run.payment_date = '2026-02-05'
-        self.assertIn('irregular_payment_calendar',{i['code'] for i in line._get_attention_items()})
+        self.assertNotIn('irregular_payment_calendar',{i['code'] for i in line._get_attention_items()})
         with self.assertRaises(UserError): line.action_mark_reviewed()
 
     def test_final_weekly_pay_has_no_future_contribution_relief(self):

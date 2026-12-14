@@ -28,6 +28,10 @@
                         <group string="NIS and Health Surcharge">
                             <field name="retirement_pension_recipient"/>
                             <field name="pension_only_income"/>
+                            <field name="nis_special_treatment"/>
+                            <field name="nis_treatment_from" invisible="nis_special_treatment == 'normal'"/>
+                            <field name="nis_treatment_to" invisible="nis_special_treatment == 'normal'"/>
+                            <field name="nis_treatment_reference" invisible="nis_special_treatment == 'normal'"/>
                             <div class="text-muted">
                                 Employees under 16 or aged 65 and over are automatically treated as Class Z for NIS. Employees under 16 or aged 60 and over are automatically exempt from Health Surcharge.
                             </div>

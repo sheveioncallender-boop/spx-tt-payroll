@@ -96,7 +96,7 @@ Run = scope['TTPayrollRun']
 Item = scope['TTPayrollRunItem']
 
 def profile(**kw):
-    values = dict(use_personal_allowance_override=False, resident=True, paye_exempt=False, personal_allowance_override=0,
+    values = dict(nis_special_treatment="normal", _nis_treatment_on=lambda day:"normal", use_personal_allowance_override=False, resident=True, paye_exempt=False, personal_allowance_override=0,
                   approved_pension_annuity_annual=0, approved_other_deductions_annual=0,
                   approved_tax_credits_annual=0, retirement_pension_recipient=False,
                   pension_only_income=False, td1_approved=True, td1_effective_date=date(2026,1,1),
@@ -155,7 +155,7 @@ def calculate(line):
 
 # Static package checks; do not confuse schema validity with successful installation.
 manifest = ast.literal_eval((ROOT/'__manifest__.py').read_text())
-check('Baseline version', '19.0.1.9.5', lambda:manifest['version'], 'package')
+check('Baseline version', '19.0.1.9.6', lambda:manifest['version'], 'package')
 check('Accounting and Enterprise payroll remain optional', ['hr','hr_attendance','hr_holidays','mail'], lambda:manifest['depends'], 'package')
 for f in sorted(ROOT.rglob('*.py')):
     check(f'Python syntax: {f.relative_to(ROOT)}', True, lambda f=f: bool(compile(f.read_text(),str(f),'exec')), 'package')

@@ -184,7 +184,7 @@ class PayrollSupplementEmployee(models.Model):
             final_day = projected_contribution_end(self._normal_frequency_code(), base_run.date_start,
                                                    base_run.date_end, base_run.payment_date)
             for day in monday_dates(base_run.date_end + timedelta(days=1), final_day):
-                future_nis += (self._find_nis_class(insurable, day) or {}).get('employee_weekly', 0.0)
+                future_nis += self._nis_week_values(insurable, day)[0]
         td1 = td1_is_current(profile, self.run_id.payment_date)
         personal = 90000 if not profile or profile.resident else 0
         if td1 and profile.resident and (profile.use_personal_allowance_override or profile.personal_allowance_override > 0):

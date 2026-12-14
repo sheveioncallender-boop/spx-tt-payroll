@@ -5,6 +5,7 @@ Projection uses the current recurring taxable pay and recorded YTD history.
 Manual one-off earnings are counted once, not projected into future pays.
 """
 from datetime import date, timedelta
+from calendar import monthrange
 from decimal import Decimal, ROUND_HALF_UP
 
 
@@ -18,6 +19,29 @@ def regular_week_calendar(frequency, start, end, payment):
     return bool(days and start and end and payment
                 and (end - start).days == days - 1
                 and 0 <= (payment - end).days < days)
+
+
+def advance_period_end(frequency, end, periods):
+    """Advance a complete monthly/half-monthly earnings slot."""
+    if frequency == 'MONTHLY':
+        ordinal = end.year * 12 + end.month - 1 + periods
+        year, month = divmod(ordinal, 12)
+        return date(year, month + 1, monthrange(year, month + 1)[1])
+    ordinal = (end.year * 12 + end.month - 1) * 2 + (end.day > 15) + periods
+    month_ordinal, half = divmod(ordinal, 2)
+    year, month = divmod(month_ordinal, 12)
+    return date(year, month + 1, 15 if half == 0 else monthrange(year, month + 1)[1])
+
+
+def regular_month_calendar(frequency, start, end, payment):
+    if not start or not end or not payment or frequency not in ('MONTHLY', 'SEMI_MONTHLY'):
+        return False
+    if (start.year, start.month) != (end.year, end.month):
+        return False
+    expected_start = 1 if frequency == 'MONTHLY' or end.day <= 15 else 16
+    expected_end = 15 if frequency == 'SEMI_MONTHLY' and expected_start == 1 else monthrange(end.year, end.month)[1]
+    return (start.day == expected_start and end.day == expected_end
+            and start <= payment <= advance_period_end(frequency, end, 1))
 
 
 def monday_dates(start, end):
@@ -57,6 +81,9 @@ def projected_contribution_end(frequency, period_start, period_end, payment_date
     if frequency in ("WEEKLY", "FORTNIGHTLY"):
         periods, _ = projection_periods(frequency, period_start, payment_date, period_end=period_end)
         return period_end + timedelta(days=(14 if frequency == "FORTNIGHTLY" else 7) * (periods - 1))
+    if frequency in ('MONTHLY', 'SEMI_MONTHLY') and regular_month_calendar(frequency, period_start, period_end, payment_date):
+        periods, _ = projection_periods(frequency, period_start, payment_date, period_end=period_end)
+        return advance_period_end(frequency, period_end, periods - 1)
     return date(payment_date.year, 12, 31)
 
 

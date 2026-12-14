@@ -7,7 +7,7 @@ from odoo.exceptions import UserError
 
 from .calculation_math import (
     has_opening_balances, monday_dates, opening_applies, projected_contribution_end,
-    projected_paye, regular_week_calendar, td1_is_current,
+    projected_paye, regular_week_calendar, regular_month_calendar, td1_is_current,
 )
 from .calculation_security import INTERNAL, WORKFLOW, internal
 
@@ -549,6 +549,34 @@ class TTPayrollRunEmployee(models.Model):
                 }
         return False
 
+    def _nis_week_values(self, earnings, contribution_date):
+        """Dated contribution treatment; confirmed exceptions never change HR leave."""
+        self.ensure_one()
+        profile = self._get_statutory_profile()
+        treatment = profile._nis_treatment_on(contribution_date) if profile else 'normal'
+        if self.nis_exempt:
+            return (0.0, 0.0, 'Exempt')
+        if treatment == 'benefit_credit':
+            return (0.0, 0.0, 'NIB benefit credit')
+        if treatment == 'unpaid_apprentice':
+            return (0.0, 1.0, 'Unpaid apprentice')
+        row = self._find_nis_class(earnings, contribution_date)
+        if not row and earnings > 0 and treatment == 'class_one':
+            table = self._nis_table_for_date(contribution_date)
+            if table:
+                row = dict(name='I', employee_weekly=table[0][5],
+                           employer_weekly=table[0][6], class_z_weekly=table[0][7])
+        if not row:
+            return (0.0, 0.0, 'Not insurable' if treatment == 'not_insurable' else 'Below Class I')
+        # A confirmed low-earnings decision cannot exempt earnings which reach
+        # the normal insurable threshold.
+        age = self._employee_age_on_payment_date()
+        class_z = bool((age is not False and (age < 16 or age >= 65))
+                       or (profile and profile.retirement_pension_recipient))
+        return (0.0 if class_z else row['employee_weekly'],
+                row['class_z_weekly'] if class_z else row['employer_weekly'],
+                ('Class Z / Class ' if class_z else 'Class ') + row['name'])
+
     def _get_ytd_values(self, include_current=False):
         self.ensure_one()
         year = self.run_id.payroll_year or (
@@ -681,21 +709,20 @@ class TTPayrollRunEmployee(models.Model):
             elif not nis_table_available:
                 nis_note = _("A validated NIS table is missing for one or more contribution weeks. No partial total has been calculated. Update the rate table before approval.")
                 nis_reference = _("Rate table required")
-            elif not all(nis_classes):
-                nis_note = _("No NIS contribution: insurable earnings are below Class I or zero.")
-                nis_reference = _("Below Class I") if nis_earnings > 0 else False
             else:
-                nis_reference = _("Class Z / Class %s") % nis_classes[0]["name"] if class_z else _("Class %s") % nis_classes[0]["name"]
                 details = []
-                for day, nis_class in zip(contribution_dates, nis_classes):
-                    employee = 0.0 if class_z else nis_class["employee_weekly"]
-                    employer = nis_class["class_z_weekly"] if class_z else nis_class["employer_weekly"]
+                labels = []
+                for day in contribution_dates:
+                    employee, employer, label = line._nis_week_values(nis_earnings, day)
                     employee_nis += employee
                     employer_nis += employer
-                    details.append(_("%s: employee TT$%.2f; employer TT$%.2f") % (day, employee, employer))
-                nis_note = _("NIS by contribution Monday. Equivalent %s earnings TT$%.2f.\n%s") % (
-                    nis_classes[0]["basis"], nis_classes[0]["equivalent_earnings"], "\n".join(details)
-                )
+                    labels.append(label)
+                    details.append(_("%s: %s; employee TT$%.2f; employer TT$%.2f") %
+                                   (day, label, employee, employer))
+                nis_reference = ', '.join(dict.fromkeys(labels))
+                nis_note = _("NIS by contribution Monday.\n%s") % "\n".join(details)
+                if profile and profile.nis_special_treatment != 'normal':
+                    nis_note += _("\nCoverage reference: %s") % profile.nis_treatment_reference
             line._set_statutory_line("employee_nis", employee_nis, nis_reference, nis_note)
             line._set_statutory_line("employer_nis", employer_nis, nis_reference, nis_note)
 
@@ -749,7 +776,7 @@ class TTPayrollRunEmployee(models.Model):
                         lambda item: item.nis_applicable and not (item.one_off and not item.exclude_from_paye)
                     ).mapped("amount"))
                     regular_current_nis = sum(
-                        (line._find_nis_class(regular_nis_earnings, day) or {}).get("employee_weekly", 0.0)
+                        line._nis_week_values(regular_nis_earnings, day)[0]
                         for day in contribution_dates
                     )
                 # Forecast relief from dated future contributions. A delayed
@@ -759,9 +786,7 @@ class TTPayrollRunEmployee(models.Model):
                     forecast_end = projected_contribution_end(
                         line._normal_frequency_code(), line.run_id.date_start, line.run_id.date_end, payment_date)
                     for day in monday_dates(line.run_id.date_end + timedelta(days=1), forecast_end):
-                        recurring_class = line._find_nis_class(recurring_nis_earnings, day)
-                        if recurring_class:
-                            future_nis += recurring_class["employee_weekly"]
+                        future_nis += line._nis_week_values(recurring_nis_earnings, day)[0]
                 result = projected_paye(
                     taxable=taxable_earnings, one_off=one_off,
                     weekly_nis=0.0, current_nis=employee_nis, current_weeks=len(contribution_dates),
@@ -946,15 +971,11 @@ class TTPayrollRunEmployee(models.Model):
                 _("Choose the year and Balances Through date for the opening amounts."),
                 "statutory_profile", _("Open Statutory Details"), 43)
         frequency = self.run_id.pay_frequency_id.code
-        if payment_date and frequency in ("MONTHLY", "SEMI_MONTHLY"):
-            period_end = self.run_id.date_end
-            same_slot = (payment_date.year, payment_date.month) == (period_end.year, period_end.month)
-            if frequency == "SEMI_MONTHLY":
-                same_slot = same_slot and (payment_date.day <= 15) == (period_end.day <= 15)
-            if not same_slot:
-                add("irregular_payment_calendar", _("Payment timing needs a payroll calendar"),
-                    _("This monthly or semi-monthly payment falls outside its usual period. A dated payment calendar is needed to forecast annual PAYE accurately."),
-                    "calculation", _("Review Calculation"), 44)
+        if payment_date and frequency in ("MONTHLY", "SEMI_MONTHLY") and not regular_month_calendar(
+                frequency, self.run_id.date_start, self.run_id.date_end, payment_date):
+            add("irregular_payment_calendar", _("Check the payroll dates"),
+                _("Use a complete month or half-month paid within that period or the following pay period. Other calendars need a documented statutory determination."),
+                "calculation", _("Review Calculation"), 44)
         if frequency in ("WEEKLY", "FORTNIGHTLY") and not regular_week_calendar(
                 frequency, self.run_id.date_start, self.run_id.date_end, payment_date):
             add("irregular_payment_calendar", _("Check the weekly payroll dates"),
@@ -1029,18 +1050,26 @@ class TTPayrollRunEmployee(models.Model):
         supported_crossing = (
             payment_date and payment_date.year == 2027
             and self.run_id.date_start.year == 2026
-            and regular_week_calendar(frequency, self.run_id.date_start, self.run_id.date_end, payment_date)
+            and (regular_week_calendar(frequency, self.run_id.date_start, self.run_id.date_end, payment_date)
+                 or regular_month_calendar(frequency, self.run_id.date_start, self.run_id.date_end, payment_date))
         )
         if crosses_year and not supported_crossing:
             add("cross_year_payroll", _("Payroll and payment dates cross a tax year"),
-                _("Only complete weekly or fortnightly cycles crossing from 2026 into a 2027 payment are supported. Monthly arrears, supplementary cross-year payments and other transitions need separate validation."),
+                _("Complete regular cycles crossing from 2026 into a 2027 payment are supported within the following pay period. Other transitions require a documented statutory determination."),
                 "calculation", _("Review Calculation"), 49)
         insurable = sum(self._statutory_earnings().filtered("nis_applicable").mapped("amount"))
         if (not self.nis_exempt and contribution_dates
                 and all(self._nis_table_for_date(day) for day in contribution_dates)
-                and 0 < insurable and not self._find_nis_class(insurable)):
+                and 0 < insurable and not self._find_nis_class(insurable)
+                and not (profile and all(profile._nis_treatment_on(day) in
+                    ('class_one', 'not_insurable', 'benefit_credit') for day in contribution_dates))):
             add("nis_below_class_one", _("NIS earnings are below Class I"),
                 _("A low payment is not automatically proof of NIS exemption. Confirm insurability before using an exemption; otherwise this case needs contribution allocation support."),
+                "statutory_profile", _("Open Statutory Details"), 49)
+        if (profile and insurable > 0 and any(profile._nis_treatment_on(day) == 'unpaid_apprentice'
+                                              for day in contribution_dates)):
+            add("apprentice_has_earnings", _("Unpaid apprentice has earnings"),
+                _("Use normal paid-employee contributions when wages are paid. Check the NIS treatment dates."),
                 "statutory_profile", _("Open Statutory Details"), 49)
         if not self.payment_method:
             add("missing_payment_method", _("Payment method is missing"),
@@ -1064,7 +1093,9 @@ class TTPayrollRunEmployee(models.Model):
                 _("Open Employee Profile"),
                 20,
             )
-        if self.pay_basis == "salary" and self.salary_amount <= 0:
+        unpaid_apprentice = bool(profile and contribution_dates and all(
+            profile._nis_treatment_on(day) == 'unpaid_apprentice' for day in contribution_dates))
+        if self.pay_basis == "salary" and self.salary_amount <= 0 and not unpaid_apprentice:
             add(
                 "missing_salary",
                 _("Salary is missing"),
@@ -1073,7 +1104,7 @@ class TTPayrollRunEmployee(models.Model):
                 _("Enter Salary"),
                 30,
             )
-        if self.pay_basis == "hourly" and self.hourly_rate <= 0:
+        if self.pay_basis == "hourly" and self.hourly_rate <= 0 and not unpaid_apprentice:
             add(
                 "missing_hourly_rate",
                 _("Hourly rate is missing"),
@@ -1209,7 +1240,9 @@ class TTPayrollRunEmployee(models.Model):
                     160,
                 )
 
-        if not self.item_line_ids.filtered(lambda item: item.category == "earning"):
+        if (not self.item_line_ids.filtered(lambda item: item.category == "earning")
+                and not (profile and contribution_dates and all(
+                    profile._nis_treatment_on(day) == 'unpaid_apprentice' for day in contribution_dates))):
             add(
                 "missing_earnings",
                 _("No earnings have been generated"),

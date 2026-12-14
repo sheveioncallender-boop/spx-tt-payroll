@@ -70,6 +70,37 @@ class TTEmployeeStatutoryProfile(models.Model):
         help="Health Surcharge is not deducted where the employee's only source of income is pension.",
     )
 
+    nis_special_treatment = fields.Selection([
+        ('normal', 'Normal contributions'),
+        ('class_one', 'Insurable low earnings — Class I'),
+        ('not_insurable', 'Low earnings — not insurable'),
+        ('unpaid_apprentice', 'Unpaid apprentice'),
+        ('benefit_credit', 'NIB benefit credit'),
+    ], default='normal', required=True, string='NIS Treatment')
+    nis_treatment_from = fields.Date(string='First Contribution Monday')
+    nis_treatment_to = fields.Date(string='Last Contribution Sunday')
+    nis_treatment_reference = fields.Char(string='NIB / Coverage Reference',
+        help='Record the evidence establishing insurability, apprenticeship or NIB benefit receipt. Ordinary Odoo leave approval alone does not establish NIB benefit receipt.')
+
+    @api.constrains('nis_special_treatment', 'nis_treatment_from', 'nis_treatment_to', 'nis_treatment_reference')
+    def _check_nis_treatment(self):
+        for record in self:
+            if record.nis_special_treatment == 'normal':
+                continue
+            if (not record.nis_treatment_from or not record.nis_treatment_to
+                    or record.nis_treatment_from.weekday() != 0
+                    or record.nis_treatment_to.weekday() != 6
+                    or record.nis_treatment_to < record.nis_treatment_from
+                    or not (record.nis_treatment_reference or '').strip()):
+                raise ValidationError(_('Enter the first Monday, last Sunday and supporting reference for the confirmed NIS treatment. Partial benefit weeks require a documented statutory determination.'))
+
+    def _nis_treatment_on(self, contribution_date):
+        self.ensure_one()
+        if (self.nis_special_treatment != 'normal' and self.nis_treatment_from
+                and self.nis_treatment_to and self.nis_treatment_from <= contribution_date <= self.nis_treatment_to):
+            return self.nis_special_treatment
+        return 'normal'
+
     opening_ytd_year = fields.Integer(string="Opening YTD Year")
     opening_ytd_date = fields.Date(
         string="Balances Through",

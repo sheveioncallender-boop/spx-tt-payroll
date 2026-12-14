@@ -89,6 +89,7 @@ class TTPayrollAttentionWizardLine(models.TransientModel):
         [
             ("employee_profile", "Employee Profile"),
             ("statutory_profile", "Statutory Profile"),
+            ("statutory_direction", "Statutory Determination"),
             ("attendances", "Attendances"),
             ("time_off", "Time Off"),
             ("refresh_attendance", "Refresh Attendance & Time Off"),
@@ -118,6 +119,8 @@ class TTPayrollAttentionWizardLine(models.TransientModel):
             return calculation.action_open_employee_profile()
         if self.action_kind == "statutory_profile":
             return calculation.employee_id.action_tt_open_statutory_profile()
+        if self.action_kind == "statutory_direction":
+            return calculation.action_record_statutory_direction()
         if self.action_kind == "attendances":
             return calculation.action_open_attendances()
         if self.action_kind == "time_off":

@@ -7,6 +7,18 @@ spec=importlib.util.spec_from_file_location("math_rules",Path(__file__).resolve(
 math_rules=importlib.util.module_from_spec(spec);spec.loader.exec_module(math_rules)
 
 class ProjectionTests(unittest.TestCase):
+    def test_monthly_arrears_calendar_and_forecast_end(self):
+        self.assertTrue(math_rules.regular_month_calendar('MONTHLY',date(2026,1,1),date(2026,1,31),date(2026,2,5)))
+        self.assertFalse(math_rules.regular_month_calendar('MONTHLY',date(2026,1,2),date(2026,1,31),date(2026,2,5)))
+        self.assertFalse(math_rules.regular_month_calendar('MONTHLY',date(2026,1,1),date(2026,1,31),date(2026,3,1)))
+        self.assertEqual(math_rules.projected_contribution_end('MONTHLY',date(2026,1,1),date(2026,1,31),date(2026,2,5)),date(2026,11,30))
+        self.assertEqual(math_rules.projected_contribution_end('MONTHLY',date(2026,12,1),date(2026,12,31),date(2027,1,5)),date(2027,11,30))
+
+    def test_half_month_arrears_and_leap_calendar(self):
+        self.assertTrue(math_rules.regular_month_calendar('SEMI_MONTHLY',date(2026,1,16),date(2026,1,31),date(2026,2,5)))
+        self.assertEqual(math_rules.projected_contribution_end('SEMI_MONTHLY',date(2026,1,16),date(2026,1,31),date(2026,2,5)),date(2026,12,15))
+        self.assertEqual(math_rules.advance_period_end('MONTHLY',date(2028,1,31),1),date(2028,2,29))
+
     def calculate(self, **changes):
         values=dict(taxable=9500,one_off=0,weekly_nis=122,frequency="MONTHLY",start=date(2026,1,1),end=date(2026,1,31))
         values.update(changes)
