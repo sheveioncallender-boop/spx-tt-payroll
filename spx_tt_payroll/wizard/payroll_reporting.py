@@ -93,7 +93,7 @@ class PayrollReporting(models.TransientModel):
         if self.department_id:
             line_domain.append(('department_id', '=', self.department_id.id))
         lines = self.env['spx.tt.payroll.run.employee'].search(line_domain, order='run_id, id')
-        if not lines:
+        if not lines and not self._allow_empty_report():
             raise UserError(_('No employee payroll calculations match these filters. Check the pay dates and payroll status.'))
         round_money = self.currency_id.round
         run_labels = dict(self.env['spx.tt.payroll.run']._fields['state']._description_selection(self.env))
@@ -166,6 +166,9 @@ class PayrollReporting(models.TransientModel):
                     mismatch_count=sum(not row['reconciles'] for row in rows),
                     generated_at=fields.Datetime.context_timestamp(self.with_context(tz='America/Port_of_Spain'),
                                                                   fields.Datetime.now()).strftime('%d %b %Y %I:%M %p %Z'))
+
+    def _allow_empty_report(self):
+        return False
 
     def action_preview(self):
         data = self._report_data()

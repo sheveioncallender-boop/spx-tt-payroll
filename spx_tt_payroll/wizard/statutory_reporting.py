@@ -42,6 +42,9 @@ class StatutoryReporting(models.TransientModel):
             return 'spx_tt_payroll.statutory_reporting_content'
         return super()._preview_template()
 
+    def _allow_empty_report(self):
+        return self.report_kind == 'annual' or super()._allow_empty_report()
+
     def _report_data(self):
         if self.report_kind not in KINDS:
             return super()._report_data()
@@ -62,6 +65,8 @@ class StatutoryReporting(models.TransientModel):
         checks = []
         def issue(code, employee, payroll, message):
             checks.append(dict(code=code, employee=employee, run=payroll, message=message))
+        if not data['rows']:
+            issue('no_payments', '', '', _('No payable calculations match this scope. A zero report total does not establish that no annual income was paid; check opening balances and the selected payroll status.'))
         month_groups, employee_groups = defaultdict(list), defaultdict(list)
         lines = {line.id: line for line in self.env['spx.tt.payroll.run.employee'].browse(
             [row['line_id'] for row in data['rows']])}
@@ -78,8 +83,13 @@ class StatutoryReporting(models.TransientModel):
             else:
                 if not row['bir']:
                     issue('missing_bir', row['employee'], row['run'], _('The saved BIR number is missing.'))
+                elif (len(row['bir']) not in (7, 10) or not row['bir'].isascii()
+                      or not row['bir'].isdigit() or len(set(row['bir'])) == 1):
+                    issue('bir_format', row['employee'], row['run'], _('Check the saved BIR number format against the original registration.'))
                 if not row['nis_number']:
                     issue('missing_nis', row['employee'], row['run'], _('The saved NIS number is missing.'))
+                elif (len(row['nis_number']) != 9 or not row['nis_number'].isascii() or not row['nis_number'].isdigit()):
+                    issue('nis_format', row['employee'], row['run'], _('Check the saved NIS number format against the original registration.'))
             earnings = line.item_line_ids.filtered(lambda item: item.category == 'earning')
             row['taxable'] = self.currency_id.round(sum(item.amount for item in earnings if not item.exclude_from_paye))
             row['excluded'] = self.currency_id.round(sum(item.amount for item in earnings if item.exclude_from_paye))
@@ -103,11 +113,14 @@ class StatutoryReporting(models.TransientModel):
                         employees=len({row['employee_id'] for row in rows}), calculations=len(rows))
 
         employees = []
-        for (employee_id, paid), rows in employee_groups.items():
-            identities = {(r['bir'], r['nis_number']) for r in rows}
-            if len(identities) > 1:
+        identity_groups = defaultdict(list)
+        for row in data['rows']:
+            identity_groups[row['employee_id']].append(row)
+        for rows in identity_groups.values():
+            if len({(r['bir'], r['nis_number']) for r in rows}) > 1:
                 issue('identity_changed', rows[-1]['employee'], '',
                       _('Saved statutory identifiers differ between payments. Check the detailed rows before preparing a return.'))
+        for (employee_id, paid), rows in employee_groups.items():
             employees.append(dict(employee_id=employee_id, employee=rows[-1]['employee'],
                 bir=' / '.join(sorted({r['bir'] for r in rows if r['bir']})),
                 nis_number=' / '.join(sorted({r['nis_number'] for r in rows if r['nis_number']})),

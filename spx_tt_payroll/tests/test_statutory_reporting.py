@@ -8,16 +8,16 @@ from zipfile import ZipFile
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase, new_test_user
 from odoo.exceptions import AccessError, UserError
-from .test_supplement import TestPayrollSupplement
-from .test_statutory_resolution import TestStatutoryResolution
+from . import test_supplement as supplements
+from . import test_statutory_resolution as directions
 
 
 @tagged('post_install', '-at_install')
 class TestStatutoryReporting(HttpCase):
-    regular = TestPayrollSupplement.regular
-    supplement = TestPayrollSupplement.supplement
-    complete = TestPayrollSupplement.complete
-    direction = TestStatutoryResolution.direction
+    regular = supplements.TestPayrollSupplement.regular
+    supplement = supplements.TestPayrollSupplement.supplement
+    complete = supplements.TestPayrollSupplement.complete
+    direction = directions.TestStatutoryResolution.direction
 
     @classmethod
     def setUpClass(cls):
@@ -130,6 +130,24 @@ class TestStatutoryReporting(HttpCase):
         self.assertEqual(wizard.payroll_status, 'paid')
         with self.assertRaises(UserError):
             self.wizard(payroll_status='approved', currency_id=self.env.ref('base.USD').id)._report_data()
+
+    def test_opening_only_company_is_not_reported_as_complete_zero(self):
+        self.env['spx.tt.employee.statutory.profile'].create({
+            'employee_id': self.employee.id, 'opening_ytd_year': 2026,
+            'opening_ytd_date': '2026-01-31', 'opening_gross': 1000})
+        data = self.wizard(report_kind='annual', date_to='2026-12-31')._report_data()
+        self.assertEqual(data['statutory_totals']['gross'], 0)
+        self.assertEqual(data['opening_balances'][0]['gross'], 1000)
+        self.assertTrue({'no_payments', 'opening_balance'} <= {c['code'] for c in data['statutory_checks']})
+
+    def test_identifier_changes_across_paid_and_unpaid_are_flagged(self):
+        base, _ = self.regular()
+        base.action_mark_paid()
+        self.employee.write({'tt_bir_number': 'BAD-BIR', 'tt_nis_number': 'BAD-NIS'})
+        extra, line, _ = self.supplement(base, 100)
+        self.complete(extra, line)
+        data = self.wizard(payroll_status='completed')._report_data()
+        self.assertTrue({'identity_changed', 'bir_format', 'nis_format'} <= {c['code'] for c in data['statutory_checks']})
 
     def test_read_only_pdf_excel_and_formula_safety(self):
         self.employee.name = '=HYPERLINK("https://example.invalid","QA")'
