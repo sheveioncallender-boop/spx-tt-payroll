@@ -322,6 +322,10 @@
                             invisible="is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
                             confirm="Update this payroll with the employee's current pay details, attendance, Time Off, and recurring items? Manual entries will be kept. Taxes and contributions will be recalculated, and attendance and employee review will need to be confirmed again."
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                    <button name="action_refresh_from_employee" type="object" string="Refresh Employee Details"
+                            invisible="not is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
+                            confirm="Update the employee's bank and statutory details for this additional payment? Check and confirm the payment again afterwards."
+                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_print_payslip" type="object" string="Print Payslip" icon="fa-print"
                             groups="spx_tt_payroll.group_tt_payroll_user"/>
                     <field name="display_status" widget="statusbar"
