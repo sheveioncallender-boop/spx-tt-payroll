@@ -135,3 +135,18 @@ Documented refunds and contribution corrections can link to the original paid
 calculation in the same payment year. Refunds cannot exceed the original charge
 less earlier approved refunds. Original paid payslips remain unchanged. Prior-year
 amendments are not automatically processed.
+
+## v1.9.7 — payroll register and summary
+
+Open **TT Payroll → Reporting**, or **Reports** on a payroll run. Choose pay dates (not earnings-period dates), payroll status and optional employee, department, pay frequency, payroll group or payroll runs. Select the payroll currency explicitly; currencies are never silently combined or converted. Approved and paid payrolls are the default. Drafts require an explicit selection and carry a warning. Cancelled payrolls never enter report totals.
+
+- View the register or summary in Odoo; print a Letter-landscape PDF; export a real Excel workbook.
+- Excel includes Register, Payroll Summary, Department Summary, and Held and Excluded sheets.
+- All saved items contribute, even when hidden on an employee payslip. Employer contributions remain separate from employee deductions. Payroll cost is gross plus employer contributions.
+- Held/excluded calculations are listed separately without contributing amounts. Employee counts are distinct within each report/group; calculation counts show repeated payroll appearances.
+- Approved identity snapshots preserve names and department labels. Reports use the department recorded on the calculation, not today's employee department. Historical records predating identity snapshots retain their existing fallback behavior.
+- Additional payments and documented corrections retain their original-payroll references; refunds remain negative deductions.
+- Reports read saved values and never calculate, refresh attendance, change approval or write historical payroll. Existing payroll permissions, company restrictions and transient-record ownership apply.
+- Breakdown differences at currency precision are flagged; the report does not silently change payroll amounts to force reconciliation.
+
+These are management reports. NI184, PAYE/Health Surcharge submissions, TD4 and annual statutory reporting are a later reporting stage. Current report filters do not add opening YTD balances or turn a date-range register into a tax-year return.

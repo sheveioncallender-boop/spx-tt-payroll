@@ -73,4 +73,6 @@
               parent="menu_tt_payroll_configuration"
               action="action_tt_payroll_settings"
               sequence="90"/>
+    <menuitem id="menu_tt_payroll_reporting" name="Reporting" parent="menu_tt_payroll_root"
+              action="action_payroll_reporting" sequence="50" groups="spx_tt_payroll.group_tt_payroll_user"/>
 </odoo>

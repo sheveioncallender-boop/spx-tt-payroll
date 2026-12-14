@@ -8,3 +8,4 @@ from . import test_statutory_validation
 from . import test_supplement
 
 from . import test_statutory_resolution
+from . import test_reporting

@@ -5,3 +5,4 @@ from . import payroll_hours_adjustment
 from . import payroll_attention
 
 from . import payroll_dashboard_selector
+from . import payroll_reporting

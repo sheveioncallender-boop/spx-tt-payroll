@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_payroll_reporting_form" model="ir.ui.view">
+        <field name="name">spx.tt.payroll.reporting.form</field>
+        <field name="model">spx.tt.payroll.reporting</field>
+        <field name="arch" type="xml">
+            <form string="Payroll Reports" create="false" duplicate="false">
+                <header>
+                    <button name="action_preview" type="object" string="View Report" class="btn-primary"/>
+                    <button name="action_print_pdf" type="object" string="Print PDF" icon="fa-print"/>
+                    <button name="action_export_xlsx" type="object" string="Export Excel" icon="fa-download"/>
+                </header>
+                <sheet>
+                    <h1>Payroll Reports</h1>
+                    <p class="text-muted">Review saved payroll figures by pay date. Reports include all earnings and deductions, including items hidden on individual payslips. Held and excluded employees stay outside payable totals.</p>
+                    <group>
+                        <group>
+                            <field name="report_kind"/>
+                            <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                            <field name="currency_id" options="{'no_create': True}"/>
+                            <field name="date_from"/>
+                            <field name="date_to"/>
+                            <field name="payroll_status"/>
+                        </group>
+                        <group>
+                            <field name="run_ids" widget="many2many_tags" domain="[('company_id', '=', company_id), ('currency_id', '=', currency_id), ('state', '!=', 'cancelled')]" options="{'no_create': True}"/>
+                            <field name="employee_id" domain="[('company_id', '=', company_id)]" context="{'active_test': False}" options="{'no_create': True}"/>
+                            <field name="department_id" domain="['|', ('company_id', '=', False), ('company_id', '=', company_id)]" options="{'no_create': True}"/>
+                            <field name="pay_frequency_id" options="{'no_create': True}"/>
+                            <field name="payroll_group_id" domain="[('company_id', '=', company_id)]" options="{'no_create': True}"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-warning" role="alert" invisible="payroll_status not in ['all', 'draft']">Draft payrolls are working figures. They are marked DRAFT and are not final payroll records.</div>
+                    <p class="text-muted">Payroll cost = gross pay + employer contributions. Approved payroll is not necessarily paid. Excel includes the register, payroll summary, department summary, and held/excluded list. These are management reports, not statutory submission forms.</p>
+                    <div style="overflow-x: auto;" invisible="not preview_html">
+                        <field name="preview_html" nolabel="1" readonly="1"/>
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_payroll_reporting" model="ir.actions.act_window">
+        <field name="name">Payroll Reports</field>
+        <field name="res_model">spx.tt.payroll.reporting</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+    </record>
+    <record id="view_payroll_run_reporting" model="ir.ui.view">
+        <field name="name">spx.tt.payroll.run.reporting</field>
+        <field name="model">spx.tt.payroll.run</field>
+        <field name="inherit_id" ref="view_tt_payroll_run_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_open_reports" type="object" class="oe_stat_button" icon="fa-bar-chart" string="Reports" invisible="not employee_count or state == 'cancelled'"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="rule_payroll_reporting_company" model="ir.rule">
+        <field name="name">Payroll reports by company</field>
+        <field name="model_id" ref="model_spx_tt_payroll_reporting"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>
