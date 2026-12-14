@@ -11,6 +11,8 @@ Employees, Attendances and Time Off workflows.
 - Refresh Employee Profile explains that taxes and contributions recalculate
   and that attendance and employee review must be confirmed again.
 - The technical statutory-code column is hidden by default in employer contributions.
+- Dashboard spacing applies to the inner Odoo sheet, avoiding outer margins that
+  caused horizontal overflow in the Odoo 19 form renderer.
 - Reset and Cancel actions are hidden for locked payrolls, matching the existing
   server protection. This does not add a reopening workflow.
 - Payrolls dated from 4 January 2027 are flagged and cannot be reviewed or

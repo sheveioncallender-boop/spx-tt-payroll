@@ -10,18 +10,18 @@
 
 .o_tt_payroll_dashboard_form .o_form_sheet_bg {
     display: block !important;
+    margin: 0 !important;
     padding: 0 !important;
     overflow-x: hidden;
     background: #f7f8fb;
 }
 
-.o_tt_dashboard_sheet,
-.o_tt_payroll_dashboard_form .o_form_sheet.o_tt_dashboard_sheet {
+.o_tt_payroll_dashboard_form .o_form_sheet {
     box-sizing: border-box !important;
-    width: calc(100% - 40px) !important;
+    width: 100% !important;
     max-width: none !important;
     min-width: 0 !important;
-    margin: 20px !important;
+    margin: 0 !important;
     padding: 24px 28px 40px !important;
     border: 0 !important;
     box-shadow: none !important;
@@ -311,10 +311,9 @@
 }
 
 @media (max-width: 768px) {
-    .o_tt_dashboard_sheet,
-    .o_tt_payroll_dashboard_form .o_form_sheet.o_tt_dashboard_sheet {
-        width: calc(100% - 20px) !important;
-        margin: 10px !important;
+    .o_tt_payroll_dashboard_form .o_form_sheet {
+        width: 100% !important;
+        margin: 0 !important;
         padding: 16px !important;
     }
 }
