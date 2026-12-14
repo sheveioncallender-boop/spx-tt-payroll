@@ -576,3 +576,11 @@
         grid-template-columns: repeat(2, minmax(70px, 1fr));
     }
 }
+
+/* Odoo 19's header compensates for standard sheet padding with negative margins. */
+.o_tt_payroll_dashboard_form .o_form_statusbar {
+    margin-inline: 0 !important;
+    padding-inline: 16px !important;
+    max-width: 100%;
+    flex-wrap: wrap;
+}

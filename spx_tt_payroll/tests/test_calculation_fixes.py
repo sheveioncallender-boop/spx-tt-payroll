@@ -236,6 +236,40 @@ class TestCalculationFixes(TransactionCase):
         with self.assertRaises(UserError):
             run.action_approve()
 
+    def test_dashboard_compares_matching_payroll_scopes(self):
+        run, _ = self.new_run()
+        Run = self.env["spx.tt.payroll.run"].with_context(skip_tt_payroll_auto_load=True)
+        Run.create({
+            "company_id": run.company_id.id,
+            "pay_frequency_id": self.env.ref("spx_tt_payroll.pay_frequency_weekly").id,
+            "date_start": "2026-01-05", "date_end": "2026-01-11", "payment_date": "2026-01-11",
+        })
+        department = self.env["hr.department"].create({"name": "Different payroll scope"})
+        Run.create({
+            "company_id": run.company_id.id, "pay_frequency_id": self.monthly.id,
+            "department_id": department.id,
+            "date_start": "2026-02-01", "date_end": "2026-02-28", "payment_date": "2026-02-28",
+        })
+        dashboard = self.env["spx.tt.payroll.dashboard"].create({
+            "company_id": run.company_id.id, "payroll_run_id": run.id,
+        })
+        html = str(dashboard.payroll_trend_html)
+        self.assertIn("2026-01-31", html)
+        self.assertNotIn("2026-01-11", html)
+        self.assertNotIn("2026-02-28", html)
+        self.assertEqual(len(dashboard.recent_run_ids), 3)
+
+    def test_dashboard_counts_unsupported_nis_as_critical(self):
+        run, line = self.full_pay()
+        run.payment_date = "2027-01-04"
+        dashboard = self.env["spx.tt.payroll.dashboard"].create({
+            "company_id": run.company_id.id, "payroll_run_id": run.id,
+        })
+        codes = {item["code"] for item in line._get_attention_items()}
+        self.assertIn("unsupported_nis_date", codes)
+        self.assertEqual(dashboard.critical_alert_count,
+                         len(codes - {"pending_overtime", "payable_hours_short", "attendance_not_confirmed"}))
+
     def test_hourly_weekly_native_clockings_match_calculator(self):
         self._january_clockings()
         weekly = self.env.ref("spx_tt_payroll.pay_frequency_weekly")

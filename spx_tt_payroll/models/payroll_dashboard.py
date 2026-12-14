@@ -251,7 +251,15 @@ class TTPayrollDashboard(models.TransientModel):
                 limit=6,
             )
             dashboard.recent_run_ids = recent_runs
-            trend_runs = recent_runs.sorted(
+            # Compare equivalent payroll scopes; filter before limiting the history.
+            trend_runs = Run.search([
+                ("company_id", "=", company.id),
+                ("state", "!=", "cancelled"),
+                ("pay_frequency_id", "=", run.pay_frequency_id.id),
+                ("payroll_group_id", "=", run.payroll_group_id.id or False),
+                ("department_id", "=", run.department_id.id or False),
+            ], order="payment_date desc, id desc", limit=6) if run else Run.browse()
+            trend_runs = trend_runs.sorted(
                 key=lambda recent: (
                     recent.payment_date
                     or recent.date_end
@@ -285,7 +293,7 @@ class TTPayrollDashboard(models.TransientModel):
             dashboard.payroll_trend_html = Markup(
                 '<div class="o_tt_trend_chart">%s</div>' % "".join(bars)
             ) if bars else Markup(
-                '<div class="o_tt_empty_chart">No completed payroll history yet.</div>'
+                '<div class="o_tt_empty_chart">Select a payroll to see comparable payroll costs.</div>'
             )
 
             if not run:
@@ -323,15 +331,6 @@ class TTPayrollDashboard(models.TransientModel):
                 payable_lines.filtered(lambda line: line.attendance_confirmed)
             )
 
-            critical_codes = {
-                "missing_salary", "missing_hourly_rate", "missing_bir",
-                "missing_nis", "missing_bank", "missing_bank_account",
-                "attendance_not_loaded", "missing_work_schedule",
-                "missing_checkout", "pending_time_off",
-                "time_off_attendance_conflict", "no_attendance",
-                "missing_earnings", "missing_statutory_lines",
-                "negative_net_pay",
-            }
             warning_codes = {
                 "pending_overtime", "payable_hours_short",
                 "attendance_not_confirmed",
@@ -339,7 +338,7 @@ class TTPayrollDashboard(models.TransientModel):
             critical = warning = 0
             for line in payable_lines:
                 codes = {item["code"] for item in line._get_attention_items()}
-                critical += len(codes & critical_codes)
+                critical += len(codes - warning_codes)
                 warning += len(codes & warning_codes)
             dashboard.critical_alert_count = critical
             dashboard.warning_alert_count = warning

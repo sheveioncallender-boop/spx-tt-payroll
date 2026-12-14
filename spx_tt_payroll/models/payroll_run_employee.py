@@ -1024,7 +1024,7 @@ class TTPayrollRunEmployee(models.Model):
                 add(
                     "attendance_not_confirmed",
                     _("Attendance has not been confirmed"),
-                    _("Confirm the attendance snapshot after all clocking issues and approved adjustments have been reviewed."),
+                    _("Check the clockings, Time Off and any hours adjustments, then select Confirm Attendance. Refreshing these details clears confirmation and employee review, so check them again before approval."),
                     "confirm_attendance",
                     _("Confirm Attendance"),
                     160,

@@ -26,7 +26,6 @@
                             </p>
                         </div>
                         <div class="o_tt_dashboard_heading_actions">
-                            <button name="action_select_payroll" type="object" string="Change Payroll" class="btn-primary" icon="fa-exchange"/>
                             <button name="action_open_payroll_runs" type="object" string="View Payroll Runs" class="btn-secondary" icon="fa-list"/>
                         </div>
                     </div>
@@ -41,7 +40,9 @@
                             <span>Payroll preparation</span>
                             <field name="overall_progress" widget="progressbar" nolabel="1" readonly="1"/>
                         </div>
-                        <button name="action_open_current_run" type="object" string="Continue Payroll" class="btn-primary" icon="fa-arrow-right"/>
+                        <button name="action_open_current_run" type="object" string="Review Hours" class="btn-primary" icon="fa-arrow-right" invisible="run_state not in ['draft', 'attendance_review']"/>
+                        <button name="action_open_current_run" type="object" string="Review Payroll" class="btn-primary" icon="fa-arrow-right" invisible="run_state not in ['calculated', 'under_review']"/>
+                        <button name="action_open_current_run" type="object" string="View Payroll" class="btn-primary" icon="fa-arrow-right" invisible="run_state not in ['approved', 'paid', 'cancelled']"/>
                     </section>
 
                     <div class="o_tt_dashboard_grid">
@@ -84,8 +85,6 @@
                                 </div>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_open_current_run" type="object" string="Open Payroll" class="btn-primary" invisible="not has_current_run"/>
-                                <button name="action_select_payroll" type="object" string="Select Another" class="btn-secondary"/>
                                 <button name="action_create_payroll_run" type="object" string="Create Payroll" class="btn-primary" invisible="has_current_run" groups="spx_tt_payroll.group_tt_payroll_officer"/>
                             </div>
                         </section>
@@ -95,7 +94,7 @@
                                 <div class="o_tt_card_icon"><i class="fa fa-exclamation-circle"/></div>
                                 <div>
                                     <h3>Items Needing Attention</h3>
-                                    <span>Prioritized problems and useful information</span>
+                                    <span>Issues for the selected payroll only</span>
                                 </div>
                             </div>
                             <div class="o_tt_alert_summary">
@@ -108,11 +107,11 @@
                                     <strong><field name="warning_alert_count" nolabel="1" readonly="1"/></strong>
                                 </div>
                                 <div class="o_tt_alert_level o_tt_alert_info">
-                                    <span>Information</span>
+                                    <span>Adjustments</span>
                                     <strong><field name="information_alert_count" nolabel="1" readonly="1"/></strong>
                                 </div>
                             </div>
-                            <div class="o_tt_card_metric"><field name="attention_count" nolabel="1" readonly="1"/> employees blocked</div>
+                            <div class="o_tt_card_metric"><field name="attention_count" nolabel="1" readonly="1"/> awaiting checks</div>
                             <div class="o_tt_click_rows">
                                 <div class="o_tt_metric_row" invisible="not has_current_run">
                                     <span><strong><field name="missing_checkout_count" nolabel="1" readonly="1"/></strong> Missing check-outs</span>
@@ -121,10 +120,6 @@
                                 <div class="o_tt_metric_row" invisible="not has_current_run">
                                     <span><strong><field name="pending_time_off_count" nolabel="1" readonly="1"/></strong> Pending Time Off</span>
                                     <button name="action_open_pending_time_off" type="object" string="Open" class="btn-link o_tt_metric_link"/>
-                                </div>
-                                <div class="o_tt_metric_row">
-                                    <span><strong><field name="employee_needs_setup_count" nolabel="1" readonly="1"/></strong> Employees need setup</span>
-                                    <button name="action_open_employee_setup" type="object" string="Open" class="btn-link o_tt_metric_link"/>
                                 </div>
                             </div>
                             <div class="o_tt_card_actions">
@@ -137,7 +132,7 @@
                                 <div class="o_tt_card_icon"><i class="fa fa-users"/></div>
                                 <div>
                                     <h3>Employees</h3>
-                                    <span>Payroll enrolment and setup</span>
+                                    <span>Company-wide payroll enrolment and setup</span>
                                 </div>
                             </div>
                             <div class="o_tt_card_metric"><field name="employee_count" nolabel="1" readonly="1"/></div>
@@ -302,7 +297,7 @@
                         <div class="o_tt_recent_runs_header">
                             <div>
                                 <h2>Payroll Cost Trend</h2>
-                                <p>Total company cost across the latest six non-cancelled payroll runs.</p>
+                                <p>Latest six non-cancelled runs with the same pay frequency, payroll group and department as the selected payroll. Draft totals may change.</p>
                             </div>
                             <button name="action_open_payroll_runs" type="object" string="View Payroll History" class="btn-secondary"/>
                         </div>
