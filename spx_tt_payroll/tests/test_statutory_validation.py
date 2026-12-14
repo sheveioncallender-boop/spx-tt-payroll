@@ -275,9 +275,12 @@ class TestStatutoryValidation(TransactionCase):
         self.profile(td1_approved=True, approved_other_deductions_annual=10000,
                      opening_ytd_year=2026, opening_taxable_earnings=99999)
         self.employee.tt_monthly_salary = 20000
+        self.employee.birthday = False
         for line in lines:
             self.assertEqual(line._payslip_summary_values(), snapshots[line.id])
             self.assertEqual(line.gross_pay, 9500)
+            self.assertEqual(line._get_attention_items(), [])
+            self.assertEqual(line.display_status, 'reviewed')
 
     def test_missing_or_transition_birth_date_is_not_silently_approved(self):
         _, line, _ = self.make_pay()

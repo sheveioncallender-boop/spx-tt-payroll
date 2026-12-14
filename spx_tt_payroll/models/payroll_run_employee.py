@@ -845,6 +845,10 @@ class TTPayrollRunEmployee(models.Model):
     def _get_attention_items(self):
         """Return clear, actionable payroll issues for this employee calculation."""
         self.ensure_one()
+        # Completed payroll reflects checks at approval. Changes to today's
+        # employee/TD1 data must not relabel an immutable historical payslip.
+        if self.run_state in ("approved", "paid"):
+            return []
         items = []
 
         def add(code, title, detail, action_kind, action_label, sequence):
