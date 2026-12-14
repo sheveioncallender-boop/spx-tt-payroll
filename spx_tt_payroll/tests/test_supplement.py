@@ -179,3 +179,36 @@ class TestPayrollSupplement(TransactionCase):
             form.supplement_reason='Native form regression fixture'
         self.assertEqual(form.record.regular_run_id,base)
         self.assertEqual(form.record.employee_line_ids.payable_hours,0)
+
+    def test_2027_supplement_uses_new_contribution_rates_and_ordinary_allowance(self):
+        base,original=self.regular(start='2027-01-01',end='2027-01-31')
+        saved=original._payslip_summary_values()
+        run,line,_=self.supplement(base)
+        self.assertAlmostEqual(original.paye_amount,390.35,places=2)
+        self.assertAlmostEqual(line.employee_nis_amount,224.80,places=2)
+        self.assertAlmostEqual(line.employer_nis_amount,449.60,places=2)
+        self.assertEqual(line.health_surcharge_amount,0)
+        self.assertAlmostEqual(line.paye_amount,1210.66,places=2)
+        self.assertAlmostEqual(line.net_pay,3564.54,places=2)
+        self.complete(run,line)
+        self.assertEqual(original._payslip_summary_values(),saved)
+        _,following=self.regular(start='2027-02-01',end='2027-02-28')
+        self.assertAlmostEqual(following.paye_amount,390.34,places=2)
+        self.assertEqual(following._get_ytd_values()['taxable'],14500)
+        self.assertAlmostEqual(following._get_ytd_values()['employee_nis'],803.20,places=2)
+
+    def test_year_rollover_excludes_completed_previous_year_and_locks_history(self):
+        self.employee.write({'tt_pay_type':'hourly','tt_hourly_rate':50,
+            'tt_pay_frequency_id':self.env.ref('spx_tt_payroll.pay_frequency_weekly').id})
+        previous,old=self.regular('weekly','2026-12-21','2026-12-27',40)
+        snapshot=old._payslip_summary_values()
+        current,line=self.regular('weekly','2026-12-28','2027-01-03',40)
+        self.assertEqual(current.payroll_year,2027)
+        self.assertEqual(line._get_ytd_values()['taxable'],0)
+        self.assertEqual(line._payslip_summary_values()['ytd']['gross'],2000)
+        self.assertAlmostEqual(line.paye_amount,44.70,places=2)
+        self.assertEqual(old._payslip_summary_values(),snapshot)
+        # Supplementary year-end allocation remains separate and unsupported.
+        extra,addition,_=self.supplement(current,500)
+        self.assertIn('cross_year_payroll',{i['code'] for i in addition._get_attention_items()})
+        with self.assertRaises(UserError): self.complete(extra,addition)
