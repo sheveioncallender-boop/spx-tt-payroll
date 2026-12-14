@@ -7,7 +7,15 @@ Trinidad & Tobago Payroll provides a complete, easy-to-use attendance-first payr
 
 ## Current Version
 
-Version **19.0.1.8.8** preserves the attendance and calculation fixes from v1.8.7, keeps unresolved attendance issues visible after acknowledgement, and corrects the Attendance & Hours form alignment. Install branch: **main**. See [the maintenance update instructions](VALIDATION_1_8_8.md).
+Version **19.0.1.9.3** preserves native Odoo attendance and leave processing,
+adds dated opening balances, and corrects weekly/fortnightly PAYE forecasts to
+use actual remaining paydays. Install branch: **main**.
+See [statutory validation and supported scenarios](../checks/STATUTORY_VALIDATION.md).
+
+Regular 2026 resident payroll has automated regression coverage. This is not
+unrestricted statutory certification. Taxable one-off payments, off-cycle
+allocation, age-transition periods, non-resident cases, cross-year runs and
+non-2026 PAYE years remain blocked pending their specific validation.
 
 ## Automatic statutory calculations
 
@@ -15,7 +23,7 @@ Version **19.0.1.8.8** preserves the attendance and calculation fixes from v1.8.
 - Resident personal allowance default of TT$90,000
 - 25% tax up to TT$1,000,000 chargeable income and 30% above
 - Employee TD1 deductions, pension/annuity relief, tax credits, and opening YTD values
-- Employee and employer NIS using the NIBTT classes effective 5 January 2026
+- Employee and employer NIS using contribution-dated NIBTT classes effective 5 January 2026 and 4 January 2027 (2027 PAYE remains blocked)
 - Class Z employer-only NIS for employees under 16, aged 65+, or marked as receiving a retirement pension
 - Health Surcharge at TT$8.25 or TT$4.80 per applicable payroll week, with age and pension-only exemptions
 
@@ -28,7 +36,7 @@ Version **19.0.1.8.8** preserves the attendance and calculation fixes from v1.8.
 5. PAYE, NIS, Employer NIS, and Health Surcharge are calculated automatically.
 6. Review the Taxes and Employer Contributions tabs before approval.
 
-Use **Employees > Statutory > PAYE / TD1 Settings** only for approved employee-specific deductions, tax credits, pension status, or opening year-to-date balances.
+Use **Employees > Statutory > PAYE / TD1 Settings** only for approved employee-specific deductions, tax credits, pension status, or opening year-to-date balances. For opening amounts, enter **Balances Through**; undated or overlapping migration balances prevent approval.
 
 This module remains independent from Accounting and the Trinidad accounting localization.
 
