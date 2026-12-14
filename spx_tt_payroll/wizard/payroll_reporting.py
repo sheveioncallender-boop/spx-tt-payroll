@@ -120,11 +120,13 @@ class PayrollReporting(models.TransientModel):
             other = sum(i.amount for i in items if i.category == 'deduction'
                         and i.statutory_code not in ('paye', 'employee_nis', 'health_surcharge')
                         and i.payslip_section != 'loan')
+            statutory = {code: sum(i.amount for i in items if i.statutory_code == code)
+                         for code in ('paye', 'employee_nis', 'health_surcharge', 'employer_nis')}
             row.update(wages=wages, additions=additions, gross=line.gross_pay,
-                       paye=line.paye_amount, nis=line.employee_nis_amount, hs=line.health_surcharge_amount,
+                       paye=statutory['paye'], nis=statutory['employee_nis'], hs=statutory['health_surcharge'],
                        other=other, loans=loans, deductions=line.total_deductions, net=line.net_pay,
-                       employer_nis=line.employer_nis_amount,
-                       employer_other=line.employer_contribution_total-line.employer_nis_amount,
+                       employer_nis=statutory['employer_nis'],
+                       employer_other=line.employer_contribution_total-statutory['employer_nis'],
                        employer=line.employer_contribution_total, cost=line.gross_pay+line.employer_contribution_total)
             row.update({key: round_money(row[key]) for key in AMOUNTS})
             row['reconciles'] = all(self.currency_id.is_zero(diff) for diff in (
@@ -179,8 +181,11 @@ class PayrollReporting(models.TransientModel):
         workbook = xlsxwriter.Workbook(stream, {'in_memory': True, 'strings_to_formulas': False, 'strings_to_urls': False})
         heading = workbook.add_format({'bold': True, 'bg_color': '#23434C', 'font_color': '#FFFFFF', 'text_wrap': True})
         title = workbook.add_format({'bold': True, 'font_size': 16, 'font_color': '#23434C'})
-        number = workbook.add_format({'num_format': '#,##0.00;[Red](#,##0.00)'})
-        total_format = workbook.add_format({'bold': True, 'num_format': '#,##0.00;[Red](#,##0.00)', 'top': 1})
+        decimals = data['currency'].decimal_places
+        pattern = '#,##0' + ('.' + '0' * decimals if decimals else '')
+        money_format = pattern + ';[Red](' + pattern + ')'
+        number = workbook.add_format({'num_format': money_format})
+        total_format = workbook.add_format({'bold': True, 'num_format': money_format, 'top': 1})
         def sheet(name, columns, values, total=None):
             ws = workbook.add_worksheet(name)
             ws.write(0, 0, data['company'].name, title)

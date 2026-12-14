@@ -145,7 +145,8 @@ class TestPayrollReporting(TransactionCase):
     def test_reporting_does_not_mutate_or_recalculate(self):
         run, line = self.regular()
         before = (line.read(['write_date', 'gross_pay', 'net_pay', 'locked_summary']), run.change_ids.ids)
-        with patch.object(type(line), '_calculate_statutory_items', side_effect=AssertionError('Report recalculated')):
+        with patch.object(type(line), '_calculate_statutory_items', side_effect=AssertionError('Report recalculated')), \
+                patch.object(type(line), '_get_ytd_values', side_effect=AssertionError('Range report consulted live YTD')):
             wizard = self.wizard()
             wizard.action_preview()
             wizard.action_export_xlsx()
