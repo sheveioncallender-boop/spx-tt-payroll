@@ -123,6 +123,7 @@ class TestTTPayrollRun(TransactionCase):
             {
                 "employee_id": self.employee.id,
                 "td1_approved": True,
+                "td1_effective_date": "2026-01-01", "td1_expiry_date": "2026-12-31",
                 "approved_other_deductions_annual": 2151.52,
             }
         )

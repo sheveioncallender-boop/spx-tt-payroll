@@ -52,6 +52,10 @@ def projected_paye(*, taxable, one_off, weekly_nis, frequency, start, end,
 
 
 def td1_is_current(profile, payment_date):
-    return bool(profile and profile.td1_approved
-                and (not profile.td1_effective_date or profile.td1_effective_date <= payment_date)
-                and (not profile.td1_expiry_date or profile.td1_expiry_date >= payment_date))
+    # TD1 declarations/approved allocations are for a specific income year.
+    # An undated checkbox must not carry relief into every future payroll year.
+    return bool(profile and profile.td1_approved and payment_date
+                and profile.td1_effective_date and profile.td1_expiry_date
+                and profile.td1_effective_date.year == payment_date.year
+                and profile.td1_expiry_date.year == payment_date.year
+                and profile.td1_effective_date <= payment_date <= profile.td1_expiry_date)

@@ -215,6 +215,16 @@ class TestStatutoryValidation(TransactionCase):
         profile.write({'td1_approved': True, 'td1_effective_date': '2025-01-01', 'td1_expiry_date': '2025-12-31'})
         self.assertAlmostEqual(line.paye_amount, 407.48, places=2)
 
+    def test_undated_and_multi_year_td1_cannot_apply_relief(self):
+        _, line, _ = self.make_pay()
+        profile = self.profile(td1_approved=True, approved_other_deductions_annual=12000)
+        self.assertAlmostEqual(line.paye_amount, 407.48, places=2)
+        self.assertIn('td1_not_current', {i['code'] for i in line._get_attention_items()})
+        profile.write({'td1_effective_date': '2025-01-01', 'td1_expiry_date': '2026-12-31'})
+        self.assertAlmostEqual(line.paye_amount, 407.48, places=2)
+        profile.td1_effective_date = '2026-01-01'
+        self.assertAlmostEqual(line.paye_amount, 157.48, places=2)
+
     def test_nonresident_does_not_receive_default_personal_allowance(self):
         _, line, _ = self.make_pay()
         self.profile(resident=False)

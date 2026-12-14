@@ -29,7 +29,9 @@ not an oracle for every year-to-date, bonus or special-employment scenario.
    consistently with the monthly method, rather than inventing earlier earnings.
    Remaining fortnightly payments are whole payments, not fractional payments.
 3. A current TD1 can explicitly allocate a zero personal allowance to this
-   employment. Existing positive overrides retain their meaning.
+   employment. Existing positive overrides retain their meaning. TD1 relief
+   now requires dates within the current income year; undated or multi-year
+   confirmations cannot apply relief indefinitely.
 4. Date of birth is visible in the existing Odoo employee payroll workspace.
    Missing/invalid birth dates, age-transition periods, positive earnings below
    Class I, cross-tax-year runs and off-cycle allocation appear in Review Items.

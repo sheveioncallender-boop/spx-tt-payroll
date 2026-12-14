@@ -99,8 +99,8 @@ def profile(**kw):
     values = dict(use_personal_allowance_override=False, resident=True, paye_exempt=False, personal_allowance_override=0,
                   approved_pension_annuity_annual=0, approved_other_deductions_annual=0,
                   approved_tax_credits_annual=0, retirement_pension_recipient=False,
-                  pension_only_income=False, td1_approved=True, td1_effective_date=False,
-                  td1_expiry_date=False, opening_ytd_year=2026, opening_period_count=0,
+                  pension_only_income=False, td1_approved=True, td1_effective_date=date(2026,1,1),
+                  td1_expiry_date=date(2026,12,31), opening_ytd_year=2026, opening_period_count=0,
                   opening_taxable_earnings=0, opening_paye=0, opening_employee_nis=0,
                   opening_health_surcharge=0, opening_income=0, opening_additions=0,
                   opening_gross=0, opening_other_deductions=0, opening_loans=0, opening_net=0)
