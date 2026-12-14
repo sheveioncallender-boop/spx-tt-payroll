@@ -269,3 +269,31 @@ class ExceptionalWithholdingTests(unittest.TestCase):
             regular_current_nis=488,future_nis=5856)
         self.assertEqual(result['exceptional_tax'],0)
         self.assertGreaterEqual(result['amount'],0)
+
+
+class TestPaymentYearBoundaries(unittest.TestCase):
+    def test_regular_week_calendar_boundaries(self):
+        for frequency, end, last, invalid in [
+            ('WEEKLY', date(2027,1,3), date(2027,1,9), date(2027,1,10)),
+            ('FORTNIGHTLY', date(2027,1,10), date(2027,1,23), date(2027,1,24)),
+        ]:
+            start=date(2026,12,28)
+            for pay in (end,last):
+                self.assertTrue(math_rules.regular_week_calendar(frequency,start,end,pay))
+            for pay in (date(2026,12,27),invalid):
+                self.assertFalse(math_rules.regular_week_calendar(frequency,start,end,pay))
+        self.assertFalse(math_rules.regular_week_calendar('MONTHLY',date(2026,12,1),date(2026,12,31),date(2027,1,1)))
+        self.assertFalse(math_rules.regular_week_calendar('WEEKLY',None,None,None))
+        self.assertFalse(math_rules.regular_week_calendar('WEEKLY',date(2026,12,28),date(2027,1,1),date(2027,1,1)))
+
+    def test_cross_year_forecast_counts_paydays_not_contribution_years(self):
+        # The first payment contains a 2026 NIS contribution; all 52 pays
+        # belong to 2027. The last regular earnings period ends Dec 26.
+        self.assertEqual(math_rules.projection_periods('WEEKLY',date(2026,12,28),date(2027,1,3),period_end=date(2027,1,3)),(52,52))
+        self.assertEqual(math_rules.projected_contribution_end('WEEKLY',date(2026,12,28),date(2027,1,3),date(2027,1,3)),date(2027,12,26))
+        result=math_rules.projected_paye(taxable=2000,one_off=0,weekly_nis=0,
+            current_nis=109.4,future_nis=6609.6,frequency='WEEKLY',
+            start=date(2026,12,28),end=date(2027,1,3),period_end=date(2027,1,3))
+        self.assertEqual(result['annual_gross'],104000)
+        self.assertEqual(result['annual_nis'],6719)
+        self.assertAlmostEqual(result['amount'],2324.175/52)

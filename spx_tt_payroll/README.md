@@ -7,14 +7,21 @@ Trinidad & Tobago Payroll provides a complete, easy-to-use attendance-first payr
 
 ## Current Version
 
-Version **19.0.1.9.4** preserves native Odoo attendance and leave processing,
+Version **19.0.1.9.5** preserves native Odoo attendance and leave processing,
 withholds additional bonus PAYE in the payment period, and allocates supplementary
 payments against their completed regular payroll. Install branch: **main**.
 See [statutory validation and supported scenarios](../checks/STATUTORY_VALIDATION.md).
 
-Regular 2026 resident payroll has automated regression coverage. This is not
-unrestricted statutory certification. Age-transition periods, non-resident cases, cross-year runs and
-non-2026 PAYE years remain blocked pending their specific validation.
+Regular resident employment payroll for 2026 and 2027 has automated regression
+coverage under the published rules checked on 14 December 2026. The ordinary
+90,000 personal allowance continues; the proposed pensioner change is not applied.
+Complete 7/14-day weekly/fortnightly cycles crossing from 2026 into a 2027 payment
+use payment-year PAYE and contribution-week NIS. Pay must fall on/after period end
+and before the next period closes. Other cross-year cases, irregular periods,
+non-residents, 2027 pensioner profiles and age-transition allocation remain blocked.
+An upcoming age 16/65 transition also blocks an unvalidated annual NIS forecast.
+This is not unrestricted statutory certification; recheck future enacted changes
+before processing a new statutory year.
 
 ## Additional payments
 
@@ -33,7 +40,7 @@ unsupported. Exclude employees not receiving an additional payment.
 - Resident personal allowance default of TT$90,000
 - 25% tax up to TT$1,000,000 chargeable income and 30% above
 - Employee TD1 deductions, pension/annuity relief, tax credits, and opening YTD values
-- Employee and employer NIS using contribution-dated NIBTT classes effective 5 January 2026 and 4 January 2027 (2027 PAYE remains blocked)
+- Employee and employer NIS using contribution-dated NIBTT classes effective 5 January 2026 and 4 January 2027
 - Class Z employer-only NIS for employees under 16, aged 65+, or marked as receiving a retirement pension
 - Health Surcharge at TT$8.25 or TT$4.80 per applicable payroll week, with age and pension-only exemptions
 

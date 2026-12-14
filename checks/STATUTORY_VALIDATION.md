@@ -1,4 +1,4 @@
-# Statutory validation — v19.0.1.9.4
+# Statutory validation — v19.0.1.9.5
 
 This release expands regression coverage. Passing tests demonstrate the listed
 scenarios; they do not certify every employment arrangement or future tax year.
@@ -19,6 +19,45 @@ Reports remain a separate phase.
 Secondary comparison requested by the project owner:
 https://ttpaysheet.com/trinidad-paye-nis-calculator. This is a first-pay example,
 not an oracle for every year-to-date, bonus or special-employment scenario.
+
+## v1.9.5 ordinary 2027 employment and year-end cycles
+
+This section supersedes the historical blanket 2027 and cross-year blockers below.
+Official IRD pages checked on 14 December 2026 continue to specify 90,000 personal
+allowance, 25%/30% bands and the 60,000 combined pension/NIS relief cap. The Budget
+2027 pensioner proposal is not applied to ordinary employment and no enacted
+pensioner eligibility rule is inferred from the budget guide. Profiles marked as
+receiving NIS retirement pension or pension-only income remain blocked for 2027
+pending that separate validation. Ordinary 2027 employee payroll is enabled using
+the published continuing rules; future enacted changes still require review.
+
+Complete weekly/fortnightly 7/14-day cycles crossing 2026 to a 2027 payment are
+supported. Payment must be on/after period end and before the next cycle closes.
+IRD annual returns follow income paid in the calendar year; NIBTT contributions
+follow weeks in the earnings period. December contribution weeks therefore keep
+their 2026 rate even when PAYE/YTD belongs to 2027. Prior-year TD1 and opening
+balances do not carry into the new payment year. Partial cycles, advance pay,
+longer arrears, monthly/semi-monthly arrears and supplementary year-end corrections
+remain outside this extension. Relevant review/approval guards remain in place.
+
+Independent full-year fixtures:
+- Monthly 9,500 / semi-monthly 4,750: gross 114,000, employee NIS 7,519.20,
+  annual PAYE 4,684.14 in 2027.
+- Weekly 2,000, paid January 3 through December 26: gross 104,000,
+  NIS 6,719.00 (one 2026 week plus 51 at 2027 rates), annual PAYE 2,324.18.
+- Fortnightly 4,000, paid January 10 through December 26: same annual totals.
+- New weekly starter paid January 10: 51 payments, gross 102,000,
+  NIS 6,609.60, PAYE 1,843.32.
+
+Review also identified that a future 16th/65th birthday could make the forecast
+reuse the current NIS age band for the rest of the year. Such a forecast now
+blocks approval instead of silently reducing or increasing PAYE using unvalidated
+relief. This is a detected boundary, not completed age-transition support.
+
+Sources in addition to the list above:
+- Payment-year reporting: https://www.ird.gov.tt/PAYE/AnnualReturn
+- Continuing allowance/relief: https://www.ird.gov.tt/individual/deductions-and-required-supporting-documents
+- Budget proposal (not enactment): https://www.ttparliament.org/wp-content/uploads/2026/11/Guide-To-The-Budget-2027.pdf
 
 ## v1.9.4 exceptional and supplementary payments
 
@@ -176,15 +215,14 @@ The following are not fully validated and must not be presented as complete:
 - Positive same-period supplementary payments are supported as described above.
   Negative refunds, later-period corrections without a completed payment-period
   payroll and reinstatement/backdated contribution adjustments remain unsupported.
-- 2027 tax-year policy remains outstanding. The NIS replacement table is now
-  implemented and tested separately; all non-2026 payment years still block
-  approval, even where NIS is exempt. Do not treat a budget announcement as
-  enacted PAYE policy.
+- Ordinary 2027 employment is covered as described above. Pensioner eligibility
+  under the proposed allowance change remains outstanding. Years beyond 2027
+  still block approval, even where NIS is exempt. Future enacted changes require
+  review; a budget announcement is not treated as enacted policy.
 - Contribution allocation at age changes during a pay period; those runs block.
-- Cross-year pay periods/payment dates remain blocked. Regular weekly/fortnightly
-  7/14-day calendars and complete in-year cycles are tested. Irregular calendars,
-  special 53-payment employment arrangements and statutory cross-year allocation
-  still need dedicated validation; calendar arithmetic alone is not legal sign-off.
+- Cross-year cases outside the complete 2026-to-2027 weekly/fortnightly cycles
+  above remain blocked. Irregular calendars, special 53-payment arrangements,
+  monthly arrears and supplementary year-end corrections need dedicated validation.
 - NIB benefit-credit periods (sickness, maternity, injury), unpaid apprentices,
   reinstatement arrears and partial commencement/termination weeks. Native leave
   approval is not proof of NIB benefit receipt. These scenarios need dedicated

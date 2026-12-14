@@ -327,7 +327,7 @@ class TestStatutoryValidation(TransactionCase):
 
     def test_nis_exemption_does_not_bypass_supported_tax_year(self):
         self.employee.tt_nis_exempt = True
-        _, line, _ = self.make_pay(start='2027-01-01', end='2027-01-31')
+        _, line, _ = self.make_pay(start='2028-01-01', end='2028-01-31')
         self.assertIn('unsupported_statutory_year', {i['code'] for i in line._get_attention_items()})
         with self.assertRaises(UserError):
             line.action_mark_reviewed()
@@ -388,7 +388,8 @@ class TestStatutoryValidation(TransactionCase):
         note = line.item_line_ids.filtered(lambda i: i.statutory_code == 'employee_nis').note
         for text in ['2026-12-28', '2027-01-04', '109.40', '129.60']:
             self.assertIn(text, note)
-        self.assertIn('cross_year_payroll', {i['code'] for i in line._get_attention_items()})
+        self.assertNotIn('cross_year_payroll', {i['code'] for i in line._get_attention_items()})
+        # Attendance and review still gate approval even with a valid calendar.
         with self.assertRaises(UserError):
             run.action_approve()
 
@@ -432,9 +433,8 @@ class TestStatutoryValidation(TransactionCase):
         self.assertIn('unsupported_nis_date', codes)
         self.assertIn('unsupported_statutory_year', codes)
 
-    def test_dated_future_nis_relief_in_2027_draft(self):
+    def test_dated_future_nis_relief_in_2027(self):
         _, line, _ = self.make_pay(start='2027-01-01', end='2027-01-31')
-        # Calculation-only fixture, not approval of 2027 PAYE policy.
         # 52 Mondays x 144.60; four current and 48 future contributions.
         expected = (114000 - 90000 - (52 * 144.60 * .7)) * .25 / 12
         self.assertAlmostEqual(line.employee_nis_amount, 578.40, places=2)
@@ -443,7 +443,8 @@ class TestStatutoryValidation(TransactionCase):
         self.assertIn('PAYE TT$390.35.', note)
 
 
-    def _complete_regular_calendar(self, frequency, periods, gross, total_nis, total_paye):
+    def _complete_regular_calendar(self, frequency, periods, gross, total_nis, total_paye,
+                                   year=2026, first_start=None):
         from datetime import timedelta
         from calendar import monthrange
         frequency_id = self.env.ref('spx_tt_payroll.pay_frequency_' + frequency).id
@@ -451,12 +452,14 @@ class TestStatutoryValidation(TransactionCase):
             self.employee.write({'tt_pay_type': 'hourly', 'tt_hourly_rate': 50,
                                  'tt_pay_frequency_id': frequency_id})
             days = 7 if frequency == 'weekly' else 14
-            dates = [(date(2026,1,5)+timedelta(days=days*i),
-                      date(2026,1,5)+timedelta(days=days*(i+1)-1)) for i in range(periods)]
+            first_start = first_start or date(year,1,5)
+            dates = [(first_start+timedelta(days=days*i),
+                      first_start+timedelta(days=days*(i+1)-1)) for i in range(periods)]
         else:
             self.employee.tt_pay_frequency_id = frequency_id
-            dates = [(date(2026,m,a),date(2026,m,b)) for m in range(1,13)
-                     for a,b in [(1,15),(16,monthrange(2026,m)[1])]]
+            dates = [(date(year,m,a),date(year,m,b)) for m in range(1,13)
+                     for a,b in ([(1,monthrange(year,m)[1])] if frequency == 'monthly'
+                                 else [(1,15),(16,monthrange(year,m)[1])])]
         lines = self.env['spx.tt.payroll.run.employee']
         first_snapshot = None
         for start,end in dates:
@@ -596,3 +599,79 @@ class TestStatutoryValidation(TransactionCase):
         self.assertAlmostEqual(line.paye_amount,39.61,places=2)
         self.assertAlmostEqual(line.employee_nis_amount,109.4,places=2)
         self.assertAlmostEqual(line.net_pay,1842.74,places=2)
+
+    def test_complete_2027_monthly_year(self):
+        # 52 contributions x 144.60 = 7519.20. Annual tax:
+        # (114000 - 90000 - 7519.20 * .7) * .25 = 4684.14.
+        self._complete_regular_calendar('monthly', 12, 9500, 7519.20, 4684.14, year=2027)
+
+    def test_complete_2027_semi_monthly_year(self):
+        self._complete_regular_calendar('semi_monthly', 24, 4750, 7519.20, 4684.14, year=2027)
+
+    def test_complete_2027_weekly_year_with_mixed_year_contributions(self):
+        # Jan 3 payment includes the Dec 28, 2026 contribution at 109.40;
+        # 51 later contributions at 129.60. PAYE is all in payment year 2027.
+        self._complete_regular_calendar('weekly', 52, 2000, 6719.00, 2324.18,
+                                        year=2027, first_start=date(2026,12,28))
+
+    def test_complete_2027_fortnightly_year_with_mixed_rates(self):
+        self._complete_regular_calendar('fortnightly', 26, 4000, 6719.00, 2324.18,
+                                        year=2027, first_start=date(2026,12,28))
+
+    def test_2027_new_starter_does_not_invent_previous_week(self):
+        self._complete_regular_calendar('weekly', 51, 2000, 6609.60, 1843.32,
+                                        year=2027, first_start=date(2027,1,4))
+
+    def test_2027_pensioner_policy_is_separate_from_regular_employment(self):
+        _, line, _ = self.make_pay(start='2027-01-01', end='2027-01-31')
+        self.assertNotIn('unsupported_statutory_year', {i['code'] for i in line._get_attention_items()})
+        self.assertAlmostEqual(line.paye_amount, 390.35, places=2)
+        profile = self.profile(retirement_pension_recipient=True)
+        self.assertIn('pensioner_2027_policy', {i['code'] for i in line._get_attention_items()})
+        with self.assertRaises(UserError):
+            line.action_mark_reviewed()
+        profile.write({'retirement_pension_recipient': False, 'pension_only_income': True})
+        self.assertIn('pensioner_2027_policy', {i['code'] for i in line._get_attention_items()})
+
+    def test_cross_year_payment_resets_ytd_and_expired_td1(self):
+        # Prior-year migration balances and relief must not leak into January.
+        self.profile(opening_ytd_year=2026, opening_ytd_date='2026-12-20',
+            opening_taxable_earnings=100000, opening_employee_nis=5000, opening_paye=5000,
+            td1_approved=True, td1_effective_date='2026-01-01', td1_expiry_date='2026-12-31',
+            approved_other_deductions_annual=10000)
+        run, line, _ = self.make_pay(2000, 'weekly', '2026-12-28', '2027-01-03')
+        self.assertEqual(run.payroll_year, 2027)
+        self.assertEqual(line._get_ytd_values()['taxable'], 0)
+        self.assertEqual(line._get_ytd_values()['paye'], 0)
+        self.assertAlmostEqual(line.employee_nis_amount, 109.40, places=2)
+        self.assertAlmostEqual(line.paye_amount, 44.70, places=2)
+        self.assertIn('td1_not_current', {i['code'] for i in line._get_attention_items()})
+        self.assertNotIn('cross_year_payroll', {i['code'] for i in line._get_attention_items()})
+
+    def test_advance_partial_and_long_arrears_do_not_use_regular_calendar(self):
+        run, line, _ = self.make_pay(2000, 'weekly', '2026-12-28', '2027-01-03')
+        for payment in ['2026-12-31', '2027-01-10', '2027-02-01']:
+            run.payment_date = payment
+            self.assertIn('irregular_payment_calendar', {i['code'] for i in line._get_attention_items()})
+            with self.assertRaises(UserError):
+                line.action_mark_reviewed()
+        run.payment_date = '2027-01-08'
+        self.assertNotIn('irregular_payment_calendar', {i['code'] for i in line._get_attention_items()})
+        self.assertNotIn('cross_year_payroll', {i['code'] for i in line._get_attention_items()})
+        self.assertAlmostEqual(line.employee_nis_amount, 109.40, places=2)
+        # An incomplete week that happens to include Monday is still partial.
+        _, short, _ = self.make_pay(2000, 'weekly', '2026-01-05', '2026-01-09')
+        self.assertIn('irregular_payment_calendar', {i['code'] for i in short._get_attention_items()})
+
+    def test_future_nis_age_transition_cannot_silently_understate_paye(self):
+        self.employee.birthday = '1962-07-15'
+        _, line, _ = self.make_pay(start='2027-01-01', end='2027-01-31')
+        codes = {i['code'] for i in line._get_attention_items()}
+        self.assertNotIn('statutory_age_transition', codes)
+        self.assertIn('nis_forecast_age_transition', codes)
+        with self.assertRaises(UserError):
+            line.action_mark_reviewed()
+        self.employee.birthday = '2011-07-15'
+        self.assertIn('nis_forecast_age_transition', {i['code'] for i in line._get_attention_items()})
+        self.employee.birthday = '1980-07-15'
+        self.assertNotIn('nis_forecast_age_transition', {i['code'] for i in line._get_attention_items()})

@@ -8,6 +8,18 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 
+def regular_week_calendar(frequency, start, end, payment):
+    """A complete 7/14-day earnings cycle paid before the next cycle closes.
+
+    This bounds the recurring forecast; it is not a rule for arrears or partial
+    employment. NIS stays with earnings weeks and PAYE with the payment year.
+    """
+    days = {"WEEKLY": 7, "FORTNIGHTLY": 14}.get(frequency)
+    return bool(days and start and end and payment
+                and (end - start).days == days - 1
+                and 0 <= (payment - end).days < days)
+
+
 def monday_dates(start, end):
     """Contribution Mondays in the earnings period, inclusive."""
     if not start or not end or end < start:

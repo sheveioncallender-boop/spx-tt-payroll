@@ -7,7 +7,7 @@ from odoo.exceptions import UserError
 
 from .calculation_math import (
     has_opening_balances, monday_dates, opening_applies, projected_contribution_end,
-    projected_paye, td1_is_current,
+    projected_paye, regular_week_calendar, td1_is_current,
 )
 from .calculation_security import INTERNAL, WORKFLOW, internal
 
@@ -955,10 +955,20 @@ class TTPayrollRunEmployee(models.Model):
                 add("irregular_payment_calendar", _("Payment timing needs a payroll calendar"),
                     _("This monthly or semi-monthly payment falls outside its usual period. A dated payment calendar is needed to forecast annual PAYE accurately."),
                     "calculation", _("Review Calculation"), 44)
-        if payment_date and payment_date.year != 2026:
-            add("unsupported_statutory_year", _("Statutory rules need validation for this payroll year"),
-                _("This build validates 2026 payroll rules. Update the validated PAYE, NIS and Health Surcharge rules before approving another year, including employees with an NIS exemption."),
+        if frequency in ("WEEKLY", "FORTNIGHTLY") and not regular_week_calendar(
+                frequency, self.run_id.date_start, self.run_id.date_end, payment_date):
+            add("irregular_payment_calendar", _("Check the weekly payroll dates"),
+                _("Use a complete 7-day weekly or 14-day fortnightly period, paid on or after its end and before the next period ends. Partial periods, advance pay and longer arrears need separate allocation support."),
                 "calculation", _("Review Calculation"), 44)
+        if payment_date and payment_date.year not in (2026, 2027):
+            add("unsupported_statutory_year", _("Statutory rules need validation for this payroll year"),
+                _("This build covers ordinary employment PAYE for 2026 and 2027 under the published rules checked on 14 December 2026. Other years need updated statutory validation, including employees with an NIS exemption."),
+                "calculation", _("Review Calculation"), 44)
+        if (payment_date and payment_date.year == 2027 and profile
+                and (profile.retirement_pension_recipient or profile.pension_only_income)):
+            add("pensioner_2027_policy", _("2027 pensioner tax treatment needs confirmation"),
+                _("The announced pensioner allowance is separate from ordinary employment PAYE. This build has not validated the final eligibility rules. Keep this payment in Draft until that treatment is supported."),
+                "statutory_profile", _("Open Statutory Details"), 44)
         contribution_dates = self._nis_contribution_dates()
         if not self.nis_exempt and not contribution_dates:
             add("nis_partial_week", _("Partial-week contributions need checking"),
@@ -1001,14 +1011,29 @@ class TTPayrollRunEmployee(models.Model):
                         _("The employee reaches age %s during this period. Contribution allocation for this transition needs statutory validation before this payroll can be approved.") % age_limit,
                         "statutory_profile", _("Open Statutory Details"), 48)
                     break
+                if (age_limit in (16, 65) and not self.nis_exempt
+                        and not (profile and (profile.paye_exempt or profile.retirement_pension_recipient))
+                        and payment_date < transition <= projected_contribution_end(
+                            self._normal_frequency_code(), self.run_id.date_start,
+                            self.run_id.date_end, payment_date)):
+                    add("nis_forecast_age_transition", _("An upcoming birthday changes the PAYE forecast"),
+                        _("The employee reaches age %s before the last forecast contribution. The annual NIS relief cannot assume the current age band for the whole year. This transition needs validated allocation before approval.") % age_limit,
+                        "statutory_profile", _("Open Statutory Details"), 48)
+                    break
         if self.run_id.pay_frequency_id.code == "OFF_CYCLE":
             add("off_cycle_allocation", _("Off-cycle statutory allocation needs validation"),
                 _("Keep this correction in Draft. Contributions and PAYE must be allocated against the regular payroll before an off-cycle payment can be approved."),
                 "calculation", _("Review Calculation"), 49)
-        if payment_date and (payment_date.year != self.run_id.date_start.year
-                             or payment_date.year != self.run_id.date_end.year):
+        crosses_year = payment_date and (payment_date.year != self.run_id.date_start.year
+                                        or payment_date.year != self.run_id.date_end.year)
+        supported_crossing = (
+            payment_date and payment_date.year == 2027
+            and self.run_id.date_start.year == 2026
+            and regular_week_calendar(frequency, self.run_id.date_start, self.run_id.date_end, payment_date)
+        )
+        if crosses_year and not supported_crossing:
             add("cross_year_payroll", _("Payroll and payment dates cross a tax year"),
-                _("This build has not validated cross-year earnings and contribution allocation. Keep this payroll in Draft until that treatment is supported."),
+                _("Only complete weekly or fortnightly cycles crossing from 2026 into a 2027 payment are supported. Monthly arrears, supplementary cross-year payments and other transitions need separate validation."),
                 "calculation", _("Review Calculation"), 49)
         insurable = sum(self._statutory_earnings().filtered("nis_applicable").mapped("amount"))
         if (not self.nis_exempt and contribution_dates
