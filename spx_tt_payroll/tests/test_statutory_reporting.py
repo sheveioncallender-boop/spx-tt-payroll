@@ -106,7 +106,9 @@ class TestStatutoryReporting(HttpCase):
     def test_annual_opening_balances_are_separate_and_include_opening_only_employee(self):
         run, line = self.regular()
         run.action_mark_paid()
-        opening_employee = self.employee.copy({'name': 'Opening balances only'})
+        # A separate migration employee needs no copies of native HR versions.
+        opening_employee = self.env['hr.employee'].create({
+            'name': 'Opening balances only', 'company_id': self.env.company.id})
         self.env['spx.tt.employee.statutory.profile'].create({
             'employee_id': opening_employee.id, 'opening_ytd_year': 2026, 'opening_ytd_date': '2026-01-31',
             'opening_period_count': 1, 'opening_gross': 1000, 'opening_taxable_earnings': 900,
