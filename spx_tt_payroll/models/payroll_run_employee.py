@@ -760,7 +760,7 @@ class TTPayrollRunEmployee(models.Model):
                     "pension and NIS relief TT$%.2f; chargeable TT$%.2f; earlier PAYE TT$%.2f; "
                     "%.2f pays remaining. PAYE TT$%.2f. Only confirmed, current TD1 adjustments apply."
                 ) % (result["annual_gross"], personal, result["relief"], result["chargeable"],
-                     prior["paye"], result["periods"], paye_amount)
+                     prior["paye"], result["periods"], line.currency_id.round(paye_amount))
             line._set_statutory_line(
                 "paye", paye_amount, _("Year-to-date projection"), paye_note
             )

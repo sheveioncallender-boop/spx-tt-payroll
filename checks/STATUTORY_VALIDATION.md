@@ -35,6 +35,9 @@ not an oracle for every year-to-date, bonus or special-employment scenario.
 - Missing tables never produce a misleading partial NIS total. A short period
   with no Monday now requires partial-week allocation review instead of an
   invented contribution. This is not an inference that no NIS is legally due.
+- PAYE calculation notes use the same Odoo currency rounding as the deduction.
+  Live testing found a half-cent display discrepancy (390.34 versus the correct
+  390.35 deduction); the stored deduction was already correct.
 - Contributions outside the validated 2026/2027 horizon are blocked. The horizon
   is a software validation boundary, not an assertion that 2027 rates expire.
 - Additions show their calculation method and only the inputs it uses. Manual

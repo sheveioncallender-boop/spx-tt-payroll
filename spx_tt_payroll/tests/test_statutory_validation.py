@@ -438,3 +438,5 @@ class TestStatutoryValidation(TransactionCase):
         expected = (114000 - 90000 - (52 * 144.60 * .7)) * .25 / 12
         self.assertAlmostEqual(line.employee_nis_amount, 578.40, places=2)
         self.assertAlmostEqual(line.paye_amount, line.currency_id.round(expected), places=2)
+        note = line.item_line_ids.filtered(lambda i: i.statutory_code == 'paye').note
+        self.assertIn('PAYE TT$390.35.', note)
