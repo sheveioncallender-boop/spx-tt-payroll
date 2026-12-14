@@ -861,6 +861,10 @@ class TTPayrollRunEmployee(models.Model):
 
         payment_date = self.run_id.payment_date or self.run_id.date_end
         profile = self._get_statutory_profile()
+        if payment_date and payment_date.year != 2026:
+            add("unsupported_statutory_year", _("Statutory rules need validation for this payroll year"),
+                _("This build validates 2026 payroll rules. Update the validated PAYE, NIS and Health Surcharge rules before approving another year, including employees with an NIS exemption."),
+                "calculation", _("Review Calculation"), 44)
         if payment_date and not (NIS_2026_EFFECTIVE_DATE <= payment_date < NIS_2026_END_DATE) and not self.nis_exempt:
             add("unsupported_nis_date", _("NIS rate table is unavailable for this date"),
                 _("This build supports NIS from 5 January 2026 until the replacement rates take effect on 4 January 2027. Update the validated rate table before approving this payroll."),

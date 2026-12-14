@@ -65,7 +65,8 @@ The following are not fully validated and must not be presented as complete:
 - Off-cycle and adjustment payroll allocation against contributions/tax already
   collected in the regular period (approval already blocked in earlier builds).
 - NIS 2027 replacement table and tax-year policy. Dates from 4 January 2027 remain
-  blocked for automatic NIS; 2026 rates must not be reused indefinitely.
+  blocked for automatic NIS; 2026 rates must not be reused indefinitely. All
+  other income years also block approval, even where NIS is exempt.
 - Contribution allocation at age changes during a pay period; those runs block.
 - Cross-year pay periods/payment dates and real weekly/fortnightly pay calendars
   with lagged payments, odd remaining weeks or 53-week years. Calendar arithmetic

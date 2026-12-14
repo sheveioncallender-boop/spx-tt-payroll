@@ -292,6 +292,13 @@ class TestStatutoryValidation(TransactionCase):
         _, line, _ = self.make_pay(amount=800)
         self.assertIn('nis_below_class_one', {i['code'] for i in line._get_attention_items()})
 
+    def test_nis_exemption_does_not_bypass_supported_tax_year(self):
+        self.employee.tt_nis_exempt = True
+        _, line, _ = self.make_pay(start='2027-01-01', end='2027-01-31')
+        self.assertIn('unsupported_statutory_year', {i['code'] for i in line._get_attention_items()})
+        with self.assertRaises(UserError):
+            line.action_mark_reviewed()
+
     def test_off_cycle_and_cross_year_are_visible_before_approval(self):
         _, line, _ = self.make_pay(frequency='off_cycle')
         self.assertIn('off_cycle_allocation', {i['code'] for i in line._get_attention_items()})
