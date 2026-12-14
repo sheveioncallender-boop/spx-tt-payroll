@@ -56,8 +56,8 @@
         </field>
     </record>
     <record id="rule_payroll_reporting_company" model="ir.rule">
-        <field name="name">Payroll reports by company</field>
+        <field name="name">Own payroll reports in allowed companies</field>
         <field name="model_id" ref="model_spx_tt_payroll_reporting"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids), ('create_uid', '=', user.id)]</field>
     </record>
 </odoo>
