@@ -101,6 +101,18 @@ class TestStatutoryValidation(TransactionCase):
                     self.assertAlmostEqual(line.health_surcharge_amount, 8.25*weeks, places=2)
                     self.assertAlmostEqual(line.net_pay, line.gross_pay - line.total_deductions, places=2)
 
+    def test_additional_live_calculator_comparisons(self):
+        # Observed in TT Paysheet's public first-January-pay calculator on
+        # 14 December 2026; includes income crossing the 30% annual band.
+        for gross, paye, nis, net in [(12000, 1011.33, 599.60, 10356.07),
+                                      (20000, 2996.46, 678, 16292.54),
+                                      (100000, 23429.09, 678, 75859.91)]:
+            with self.subTest(gross=gross):
+                _, line, _ = self.make_pay(amount=gross)
+                self.assertAlmostEqual(line.paye_amount, paye, places=2)
+                self.assertAlmostEqual(line.employee_nis_amount, nis, places=2)
+                self.assertAlmostEqual(line.net_pay, net, places=2)
+
     def test_health_surcharge_thresholds(self):
         for frequency, start, end, low, high, weeks in [
             ('weekly', '2026-01-05', '2026-01-11', 109, 109.01, 1),
@@ -158,7 +170,7 @@ class TestStatutoryValidation(TransactionCase):
         self.env['spx.tt.payroll.run.item'].create({
             'run_employee_id': line.id,
             'pay_item_id': self.env.ref('spx_tt_payroll.pay_item_phone_allowance').id,
-            'description': 'One-off bonus', 'category': 'earning', 'manual_amount': 5000,
+            'description': 'One-off bonus', 'category': 'earning', 'calculation_method': 'manual', 'manual_amount': 5000,
             'one_off': True,
         })
         # Annual gross 119000; NIS 4*169.50 + 48*122 = 6534.
@@ -220,6 +232,42 @@ class TestStatutoryValidation(TransactionCase):
         profile.opening_ytd_year = 2025
         self.assertEqual(line._get_ytd_values()['taxable'], 0)
         self.assertEqual(line.paye_amount, 0)
+
+    def test_full_year_completed_payroll_history_and_locked_payslips(self):
+        from calendar import monthrange
+        lines = self.env['spx.tt.payroll.run.employee']
+        snapshots = {}
+        for month in range(1, 13):
+            run = self.env['spx.tt.payroll.run'].with_context(skip_tt_payroll_auto_load=True).create({
+                'company_id': self.env.company.id,
+                'pay_frequency_id': self.employee.tt_pay_frequency_id.id,
+                'date_start': date(2026, month, 1),
+                'date_end': date(2026, month, monthrange(2026, month)[1]),
+                'payment_date': date(2026, month, monthrange(2026, month)[1]),
+            })
+            line = self.env['spx.tt.payroll.run.employee'].create({'run_id': run.id, 'employee_id': self.employee.id})
+            self.env['spx.tt.payroll.hours.adjustment.wizard'].create({
+                'run_employee_id': line.id, 'adjustment_hours': 160,
+                'reason': 'Synthetic full-year statutory regression',
+            }).action_apply_adjustment()
+            line.action_confirm_attendance()
+            run.action_calculate()
+            line.action_mark_reviewed()
+            run.action_approve()
+            snapshots[line.id] = line._payslip_summary_values()
+            lines |= line
+        self.assertEqual(sum(lines.mapped('gross_pay')), 114000)
+        self.assertAlmostEqual(sum(lines.mapped('employee_nis_amount')), 6344, places=2)
+        self.assertAlmostEqual(sum(lines.mapped('health_surcharge_amount')), 429, places=2)
+        self.assertAlmostEqual(sum(lines.mapped('paye_amount')), 4889.80, places=2)
+        self.assertAlmostEqual(lines[-1]._get_ytd_values(include_current=True)['paye'], 4889.80, places=2)
+        # A changed TD1/opening balance must not rewrite any completed payslip.
+        self.profile(td1_approved=True, approved_other_deductions_annual=10000,
+                     opening_ytd_year=2026, opening_taxable_earnings=99999)
+        self.employee.tt_monthly_salary = 20000
+        for line in lines:
+            self.assertEqual(line._payslip_summary_values(), snapshots[line.id])
+            self.assertEqual(line.gross_pay, 9500)
 
     def test_missing_or_transition_birth_date_is_not_silently_approved(self):
         _, line, _ = self.make_pay()
