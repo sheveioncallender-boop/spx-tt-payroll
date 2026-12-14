@@ -176,6 +176,16 @@ class TestCalculationFixes(TransactionCase):
         line.action_refresh_attendance()
         self.assertAlmostEqual(line.overtime_hours, 8)
         self.assertAlmostEqual(line.pending_overtime_hours, 0)
+        overtime_item = line.item_line_ids.filtered(lambda item: item.source == "attendance")
+        self.assertTrue(overtime_item.one_off)
+        self.assertAlmostEqual(overtime_item.amount, 712.50, places=2)
+        self.env["spx.tt.payroll.hours.adjustment.wizard"].create({
+            "run_employee_id":line.id, "adjustment_hours":152,
+            "reason":"Synthetic full ordinary pay plus native approved overtime",
+        }).action_apply_adjustment()
+        self.assertAlmostEqual(line.gross_pay, 10212.50, places=2)
+        self.assertAlmostEqual(line.employee_nis_amount, 488, places=2)
+        self.assertAlmostEqual(line.paye_amount, 585.61, places=2)
 
     def test_hours_adjustment_updates_shortage_message(self):
         _, line = self.new_run()

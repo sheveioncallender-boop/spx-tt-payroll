@@ -33,7 +33,8 @@ claim of an individual IRD determination or an externally certified payslip.
 January salary 9,500 plus taxable bonus 5,000: ordinary annual tax 4,889.80;
 with-bonus annual tax 6,106.55; incremental tax 1,216.75. January PAYE 1,624.23,
 employee NIS 678, Health Surcharge 33, net 12,164.77. February PAYE 407.48;
-full-year PAYE reconciles to 6,106.55. This supersedes the earlier draft spreading
+full-year PAYE reconciles to 6,106.55. Native approved overtime is also counted once and its extra tax withheld now;
+the Odoo overtime approval flow is unchanged. This supersedes the earlier draft spreading
 policy and the v1.9.3 blanket bonus blocker below.
 
 A supplementary run links to an approved/paid regular payroll from the same
@@ -172,8 +173,9 @@ https://www.ird.gov.tt/international-tax
 
 The following are not fully validated and must not be presented as complete:
 
-- Off-cycle and adjustment payroll allocation against contributions/tax already
-  collected in the regular period (approval already blocked in earlier builds).
+- Positive same-period supplementary payments are supported as described above.
+  Negative refunds, later-period corrections without a completed payment-period
+  payroll and reinstatement/backdated contribution adjustments remain unsupported.
 - 2027 tax-year policy remains outstanding. The NIS replacement table is now
   implemented and tested separately; all non-2026 payment years still block
   approval, even where NIS is exempt. Do not treat a budget announcement as
@@ -191,9 +193,9 @@ The following are not fully validated and must not be presented as complete:
   automatic inference of exemption. It is now an attention blocker.
 - Multiple-source TD1/TD1A allocations require the actual BIR certificate. A field
   and arithmetic test do not establish the employee's entitlement.
-- One-off PAYE withholding timing is the existing YTD-projection policy requested
-  for calculator consistency. Confirm exceptional-payment treatment against the
-  applicable PAYE regulations/IRD examples before claiming full statutory sign-off.
+- Bonus/overtime withholding now uses the regulation-based incremental liability
+  method above. Independent statutory certification and reconciliation against
+  actual employer BIR declarations are distinct from regression testing.
 - Opening migration cutovers are now dated and overlap is blocked. Reconciliation
   of externally supplied balances remains the employer's responsibility.
 

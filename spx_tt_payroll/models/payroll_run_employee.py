@@ -1719,6 +1719,7 @@ class TTPayrollRunEmployee(models.Model):
             "manual_amount": manual_amount,
             "factor": 1.5,
             "source": "attendance",
+            "one_off": True,
             "taxable": True,
             "exclude_from_paye": False,
             "nis_applicable": True,

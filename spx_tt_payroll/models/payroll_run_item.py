@@ -198,6 +198,7 @@ class TTPayrollRunItem(models.Model):
         self.exclude_from_paye = pay_item.exclude_from_paye
         self.nis_applicable = pay_item.nis_applicable
         self.statutory_code = pay_item.statutory_code
+        self.one_off = pay_item.code in ("OT150", "OT200", "BONUS")
         self.sequence = pay_item.sequence
 
     @api.model_create_multi
@@ -212,6 +213,7 @@ class TTPayrollRunItem(models.Model):
                 else self.env["spx.tt.pay.item"]
             )
             if pay_item:
+                vals.setdefault("one_off", pay_item.code in ("OT150", "OT200", "BONUS"))
                 vals.setdefault("description", pay_item.name)
                 vals.setdefault("category", pay_item.category)
                 vals.setdefault("calculation_method", pay_item.calculation_method)
