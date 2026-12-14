@@ -17,13 +17,13 @@ class TestPayrollSupplement(TransactionCase):
             'tt_pay_frequency_id':cls.env.ref('spx_tt_payroll.pay_frequency_monthly').id,
             'tt_payment_method':'cash','tt_bir_number':'TEST','tt_nis_number':'TEST'})
 
-    def regular(self):
+    def regular(self, frequency="monthly", start="2026-01-01", end="2026-01-31", hours=160):
         run=self.env['spx.tt.payroll.run'].with_context(skip_tt_payroll_auto_load=True).create({
-            'pay_frequency_id':self.env.ref('spx_tt_payroll.pay_frequency_monthly').id,
-            'date_start':'2026-01-01','date_end':'2026-01-31','payment_date':'2026-01-31'})
+            'pay_frequency_id':self.env.ref('spx_tt_payroll.pay_frequency_' + frequency).id,
+            'date_start':start,'date_end':end,'payment_date':end})
         line=self.env['spx.tt.payroll.run.employee'].create({'run_id':run.id,'employee_id':self.employee.id})
         self.env['spx.tt.payroll.hours.adjustment.wizard'].create({
-            'run_employee_id':line.id,'adjustment_hours':160,'reason':'Synthetic regular payroll fixture'}).action_apply_adjustment()
+            'run_employee_id':line.id,'adjustment_hours':hours,'reason':'Synthetic regular payroll fixture'}).action_apply_adjustment()
         line.action_confirm_attendance(); run.action_calculate(); line.action_mark_reviewed(); run.action_approve()
         return run,line
 
@@ -119,3 +119,53 @@ class TestPayrollSupplement(TransactionCase):
         with self.assertRaises(UserError): run.is_off_cycle=False
         wizard=self.env['spx.tt.payroll.attention.wizard'].create_for_calculation(line)
         self.assertTrue(wizard.issue_line_ids.filtered(lambda x:x.issue_code=='supplement_not_confirmed').detail)
+
+    def test_health_surcharge_only_adds_difference_between_bands(self):
+        self.employee.write({'tt_monthly_salary':469.99,'tt_nis_exempt':True})
+        base,original=self.regular()
+        self.assertAlmostEqual(original.health_surcharge_amount,19.20,places=2)
+        run,line,_=self.supplement(base,30)
+        self.assertAlmostEqual(line.health_surcharge_amount,13.80,places=2)
+        self.assertEqual(line.employee_nis_amount,0)
+        self.assertAlmostEqual(line.net_pay,16.20,places=2)
+        self.complete(run,line)
+
+    def _check_interval_supplement(self, frequency, end, hours, weeks):
+        self.employee.write({'tt_pay_type':'hourly','tt_hourly_rate':50,
+            'tt_pay_frequency_id':self.env.ref('spx_tt_payroll.pay_frequency_'+frequency).id})
+        base,original=self.regular(frequency,'2026-01-05',end,hours)
+        run,line,_=self.supplement(base,2000)
+        expected_nis=(169.5-109.4)*weeks if weeks==1 else (163.6-109.4)*weeks
+        self.assertAlmostEqual(line.employee_nis_amount,expected_nis,places=2)
+        self.assertAlmostEqual(line.paye_amount,line.currency_id.round((2000-expected_nis*.7)*.25),places=2)
+        self.assertEqual(line.health_surcharge_amount,0)
+        self.complete(run,line)
+
+    def test_weekly_supplement_allocates_same_week(self):
+        self._check_interval_supplement('weekly','2026-01-11',40,1)
+
+    def test_fortnightly_supplement_allocates_same_weeks(self):
+        self._check_interval_supplement('fortnightly','2026-01-18',80,2)
+
+    def test_following_regular_month_uses_supplement_in_ytd(self):
+        base,_=self.regular(); run,line,_=self.supplement(base)
+        self.complete(run,line)
+        feb,following=self.regular(start='2026-02-01',end='2026-02-28')
+        self.assertAlmostEqual(following.paye_amount,407.48,places=2)
+        self.assertEqual(following._get_ytd_values()['taxable'],14500)
+        self.assertEqual(following._get_ytd_values()['employee_nis'],678)
+
+    def test_paye_excluded_supplement_keeps_contributions(self):
+        base,_=self.regular(); run,line,item=self.supplement(base)
+        item.exclude_from_paye=True
+        self.assertEqual(line.paye_amount,0)
+        self.assertAlmostEqual(line.employee_nis_amount,190,places=2)
+        self.assertAlmostEqual(line.net_pay,4810,places=2)
+        self.complete(run,line)
+
+    def test_pension_status_change_cannot_silently_reallocate_prior_contributions(self):
+        base,_=self.regular(); run,line,_=self.supplement(base)
+        self.env['spx.tt.employee.statutory.profile'].create({
+            'employee_id':self.employee.id,'retirement_pension_recipient':True})
+        self.assertIn('supplement_status_change',{i['code'] for i in line._get_attention_items()})
+        with self.assertRaises(UserError): line.action_mark_reviewed()

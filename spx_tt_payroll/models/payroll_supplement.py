@@ -35,6 +35,18 @@ class PayrollSupplement(models.Model):
             self.date_end = self.regular_run_id.date_end
             self.payment_date = self.regular_run_id.payment_date
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        if any('is_off_cycle' in values for values in vals_list):
+            raise UserError(_('The payroll type is determined by its pay frequency.'))
+        runs = super().create(vals_list)
+        for run in runs.filtered('is_off_cycle'):
+            run._record_change(_('Additional payroll created'), {
+                'regular_payroll': run.regular_run_id.name,
+                'reason': run.supplement_reason,
+            })
+        return runs
+
     @api.constrains('regular_run_id', 'pay_frequency_id', 'company_id', 'date_start', 'date_end', 'payment_date')
     def _check_regular_run(self):
         for run in self.filtered('regular_run_id'):
@@ -214,6 +226,19 @@ class PayrollSupplementEmployee(models.Model):
         elif (base.nis_exempt != self.nis_exempt or base.health_surcharge_exempt != self.health_surcharge_exempt):
             add('supplement_exemption_change',_('Statutory exemption changed'),
                 _('This payment cannot reuse contribution allocation after the employee exemption changed. Reconcile the original treatment first.'))
+        if base:
+            age = self._employee_age_on_payment_date()
+            profile = self._get_statutory_profile()
+            class_z = bool((age is not False and (age < 16 or age >= 65))
+                           or (profile and profile.retirement_pension_recipient))
+            original_z = base.employee_nis_amount == 0 and base.employer_nis_amount > 0
+            health_exempt = bool(self.health_surcharge_exempt
+                or (age is not False and (age < 16 or age >= 60))
+                or (profile and profile.pension_only_income))
+            if ((not base.nis_exempt and base.employer_nis_amount > 0 and class_z != original_z)
+                    or (base.gross_pay > 0 and health_exempt != (base.health_surcharge_amount == 0))):
+                add('supplement_status_change',_('Statutory status changed since the regular pay'),
+                    _('Reconcile the age or pension exemption before allocating an additional payment to this period.'))
         if not (self.run_id.supplement_reason or '').strip():
             add('supplement_reason',_('Enter the reason for this payment'),
                 _('Record the bonus or additional amount being paid on the payroll run.'))
