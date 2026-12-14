@@ -4,7 +4,7 @@ from io import BytesIO
 
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tools.misc import xlsxwriter
+import xlsxwriter
 
 AMOUNTS = ('wages', 'additions', 'gross', 'paye', 'nis', 'hs', 'other', 'loans',
            'deductions', 'net', 'employer_nis', 'employer_other', 'employer', 'cost')

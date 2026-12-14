@@ -177,7 +177,7 @@ class TestPayrollReporting(TransactionCase):
         report = self.env['ir.actions.report']
         content, _kind = report._render_qweb_html('spx_tt_payroll.action_report_payroll_register', wizard.ids)
         self.assertIn(b'9,500.00', content)
-        pdf, _kind = report._render_qweb_pdf('spx_tt_payroll.action_report_payroll_register', wizard.ids)
+        pdf, _kind = report.with_context(force_report_rendering=True)._render_qweb_pdf('spx_tt_payroll.action_report_payroll_register', wizard.ids)
         self.assertTrue(pdf.startswith(b'%PDF'))
 
     def test_summary_and_run_shortcut(self):
