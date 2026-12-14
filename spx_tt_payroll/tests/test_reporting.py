@@ -201,7 +201,8 @@ class TestPayrollReporting(HttpCase):
         weekly = self.env.ref('spx_tt_payroll.pay_frequency_weekly')
         with self.assertRaises(UserError):
             self.wizard(pay_frequency_id=weekly.id)._report_data()
-        group = self.env['spx.tt.payroll.group'].create({'name': 'No matching payroll', 'company_id': self.env.company.id})
+        group = self.env['spx.tt.payroll.group'].create({
+            'name': 'No matching payroll', 'code': 'REPORT_QA', 'company_id': self.env.company.id})
         with self.assertRaises(UserError):
             self.wizard(payroll_group_id=group.id)._report_data()
 
@@ -212,7 +213,11 @@ class TestPayrollReporting(HttpCase):
         own = self.env['spx.tt.payroll.reporting'].with_user(reader).create({
             'date_from': '2026-01-01', 'date_to': '2026-01-31'})
         self.assertEqual(own._report_data()['totals']['gross'], 9500)
-        other = self.wizard()
+        preparer = new_test_user(self.env, login='report_preparer',
+                                groups='spx_tt_payroll.group_tt_payroll_manager',
+                                company_id=self.env.company.id, company_ids=[(6, 0, self.env.company.ids)])
+        other = self.env['spx.tt.payroll.reporting'].with_user(preparer).create({
+            'date_from': '2026-01-01', 'date_to': '2026-01-31'})
         with self.assertRaises(AccessError):
             other.with_user(reader)._report_data()
         outsider = new_test_user(self.env, login='non_payroll_reader', groups='base.group_user')
