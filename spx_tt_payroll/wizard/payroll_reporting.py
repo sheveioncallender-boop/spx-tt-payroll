@@ -33,7 +33,7 @@ class PayrollReporting(models.TransientModel):
     department_id = fields.Many2one('hr.department', string='Department', check_company=True)
     pay_frequency_id = fields.Many2one('spx.tt.pay.frequency', string='Pay Frequency')
     payroll_group_id = fields.Many2one('spx.tt.payroll.group', string='Payroll Group', check_company=True)
-    preview_html = fields.Html(readonly=True, sanitize=False)
+    preview_html = fields.Html(readonly=True)
     export_file = fields.Binary(readonly=True, attachment=False)
     export_filename = fields.Char(readonly=True)
 
@@ -166,7 +166,7 @@ class PayrollReporting(models.TransientModel):
     def action_preview(self):
         data = self._report_data()
         self.preview_html = self.env['ir.qweb']._render('spx_tt_payroll.payroll_reporting_content', {'report': data})
-        return self._reopen()
+        return {'type': 'ir.actions.client', 'tag': 'soft_reload'}
 
     def _reopen(self):
         return {'type': 'ir.actions.act_window', 'res_model': self._name, 'res_id': self.id,
@@ -200,7 +200,7 @@ class PayrollReporting(models.TransientModel):
             for index, row in enumerate(values, 6):
                 for col, (key, label) in enumerate(columns):
                     value = row.get(key, '')
-                    ws.write(index, col, value, number if isinstance(value, (int, float)) else None)
+                    ws.write(index, col, value, number if key in AMOUNTS or key.endswith('_hours') else None)
             if values:
                 ws.autofilter(5, 0, 5+len(values), len(columns)-1)
             if total is not None:

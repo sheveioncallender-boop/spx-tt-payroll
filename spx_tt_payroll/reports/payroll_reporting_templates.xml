@@ -22,7 +22,7 @@
             <h2 t-out="report['title']"/>
             <strong t-out="report['company'].name"/>
             <p class="report-meta" t-out="report['filters']"/>
-            <p class="muted">Generated <span t-out="report['generated_at']"/> · All amounts in <span t-out="report['currency'].name"/>. Held/excluded employees are outside totals.</p>
+            <p class="muted">Generated <span t-out="report['generated_at']"/> · All amounts in <span t-out="report['currency'].name"/> (<span t-out="report['currency'].symbol"/>). Held/excluded employees are outside totals.</p>
             <p t-if="report['is_draft']" class="flag">DRAFT INCLUDED — working figures, not final payroll.</p>
             <p t-if="report['mismatch_count']" class="flag"><span t-out="report['mismatch_count']"/> calculation(s) have a breakdown difference at currency precision. Review before using these totals.</p>
             <p class="report-meta"><strong t-out="report['totals']['employees']"/> distinct employee(s) · <strong t-out="report['totals']['calculations']"/> payable calculation(s) · <strong t-out="len(report['omitted'])"/> held/excluded calculation(s)</p>
