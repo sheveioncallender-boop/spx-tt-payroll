@@ -195,12 +195,13 @@ class TestStatutoryValidation(TransactionCase):
             'one_off': True,
         })
         # Annual gross 119000; NIS 4*169.50 + 48*122 = 6534.
-        # (119000 - 90000 - .7*6534) * .25 / 12 = 508.8791667.
+        # Annual tax 6106.55 minus ordinary 4889.80 = 1216.75 now.
+        # Ordinary monthly 407.483333 + bonus tax = 1624.233333.
         self.assertEqual(line.gross_pay, 14500)
         self.assertEqual(line.employee_nis_amount, 678)
         self.assertEqual(line.employer_nis_amount, 1356)
-        self.assertAlmostEqual(line.paye_amount, 508.88, places=2)
-        self.assertAlmostEqual(line.net_pay, 13280.12, places=2)
+        self.assertAlmostEqual(line.paye_amount, 1624.23, places=2)
+        self.assertAlmostEqual(line.net_pay, 12164.77, places=2)
 
     def test_paye_excluded_addition_still_counts_for_nis_and_health(self):
         _, line, earning = self.make_pay()
@@ -333,7 +334,7 @@ class TestStatutoryValidation(TransactionCase):
 
     def test_off_cycle_and_cross_year_are_visible_before_approval(self):
         _, line, _ = self.make_pay(frequency='off_cycle')
-        self.assertIn('off_cycle_allocation', {i['code'] for i in line._get_attention_items()})
+        self.assertIn('supplement_reference', {i['code'] for i in line._get_attention_items()})
         run, line, _ = self.make_pay()
         run.payment_date = '2027-01-03'
         self.assertIn('cross_year_payroll', {i['code'] for i in line._get_attention_items()})
@@ -534,13 +535,53 @@ class TestStatutoryValidation(TransactionCase):
         with self.assertRaises(UserError): second.action_mark_reviewed()
         self.assertEqual(first._payslip_summary_values(),saved)
 
-    def test_exceptional_paye_preview_cannot_be_mistaken_for_validated_withholding(self):
-        _, line, earning = self.make_pay()
-        earning.one_off = True
-        self.assertIn('exceptional_paye_timing',{i['code'] for i in line._get_attention_items()})
-        with self.assertRaises(UserError): line.action_mark_reviewed()
-        earning.exclude_from_paye = True
-        self.assertNotIn('exceptional_paye_timing',{i['code'] for i in line._get_attention_items()})
+    def test_complete_year_with_bonus_withholds_now_and_preserves_history(self):
+        from calendar import monthrange
+        lines = self.env['spx.tt.payroll.run.employee']
+        first_snapshot = None
+        for month in range(1,13):
+            run, line, earning = self.make_pay(start=date(2026,month,1),
+                end=date(2026,month,monthrange(2026,month)[1]))
+            earning.unlink()
+            self.env['spx.tt.payroll.hours.adjustment.wizard'].create({
+                'run_employee_id':line.id,'adjustment_hours':160,
+                'reason':'Synthetic bonus withholding annual regression',
+            }).action_apply_adjustment()
+            if month == 1:
+                self.env['spx.tt.payroll.run.item'].create({
+                    'run_employee_id':line.id,
+                    'pay_item_id':self.env.ref('spx_tt_payroll.pay_item_phone_allowance').id,
+                    'description':'One-off annual bonus fixture', 'category':'earning',
+                    'calculation_method':'manual','manual_amount':5000,'one_off':True,
+                })
+                self.assertAlmostEqual(line.paye_amount,1624.23,places=2)
+                self.assertAlmostEqual(line.net_pay,12164.77,places=2)
+                self.assertIn('TT$1216.75, withheld in this pay',
+                    line.item_line_ids.filtered(lambda i:i.statutory_code=='paye').note)
+            elif month == 2:
+                self.assertAlmostEqual(line.paye_amount,407.48,places=2)
+            line.action_confirm_attendance(); run.action_calculate()
+            self.assertNotIn('exceptional_paye_timing',{i['code'] for i in line._get_attention_items()})
+            line.action_mark_reviewed(); run.action_approve()
+            lines |= line
+            if month == 1: first_snapshot=line._payslip_summary_values()
+        self.assertAlmostEqual(sum(lines.mapped('paye_amount')),6106.55,places=2)
+        self.assertAlmostEqual(sum(lines.mapped('employee_nis_amount')),6534,places=2)
+        self.assertEqual(lines[0]._payslip_summary_values(),first_snapshot)
+
+    def test_taxable_and_paye_excluded_bonuses_keep_distinct_nis_bases(self):
+        _, line, _ = self.make_pay()
+        values={'run_employee_id':line.id,
+            'pay_item_id':self.env.ref('spx_tt_payroll.pay_item_phone_allowance').id,
+            'category':'earning','calculation_method':'manual','one_off':True}
+        self.env['spx.tt.payroll.run.item'].create(dict(values,description='Excluded bonus fixture',
+            manual_amount=5000,exclude_from_paye=True))
+        self.env['spx.tt.payroll.run.item'].create(dict(values,description='Taxable bonus fixture',
+            manual_amount=1000))
+        # Excluded 5000 still raises current NIS to 678. Excluding only the
+        # taxable 1000 leaves the same class, so its incremental PAYE is 250.
+        self.assertAlmostEqual(line.employee_nis_amount,678,places=2)
+        self.assertAlmostEqual(line.paye_amount,654.71,places=2)
 
     def test_lagged_monthly_pay_requires_calendar_validation(self):
         run, line, _ = self.make_pay()

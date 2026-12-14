@@ -107,6 +107,8 @@ class TTPayrollHoursAdjustmentWizard(models.TransientModel):
         if not line:
             raise UserError(_("The employee payroll calculation no longer exists."))
         line._check_editable()
+        if line.run_id.is_off_cycle:
+            raise UserError(_("The regular payroll already contains these hours. Enter only the additional payment in Additions, with the reason on the off-cycle payroll."))
         if float_is_zero(self.adjustment_hours, precision_digits=4):
             raise UserError(_("Enter the number of hours to add or remove."))
         reason = (self.reason or "").strip()

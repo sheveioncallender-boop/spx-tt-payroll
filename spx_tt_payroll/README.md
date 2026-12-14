@@ -7,15 +7,25 @@ Trinidad & Tobago Payroll provides a complete, easy-to-use attendance-first payr
 
 ## Current Version
 
-Version **19.0.1.9.3** preserves native Odoo attendance and leave processing,
-adds dated opening balances, and corrects weekly/fortnightly PAYE forecasts to
-use actual remaining paydays. Install branch: **main**.
+Version **19.0.1.9.4** preserves native Odoo attendance and leave processing,
+withholds additional bonus PAYE in the payment period, and allocates supplementary
+payments against their completed regular payroll. Install branch: **main**.
 See [statutory validation and supported scenarios](../checks/STATUTORY_VALIDATION.md).
 
 Regular 2026 resident payroll has automated regression coverage. This is not
-unrestricted statutory certification. Taxable one-off payments, off-cycle
-allocation, age-transition periods, non-resident cases, cross-year runs and
+unrestricted statutory certification. Age-transition periods, non-resident cases, cross-year runs and
 non-2026 PAYE years remain blocked pending their specific validation.
+
+## Additional payments
+
+From an approved or paid regular payroll, select **Additional Payment**. Enter
+the reason and only the additional earnings. Confirm Additional Payment, review,
+and approve through the existing workflow. The original hours and pay stay locked.
+Contributions use combined period earnings less amounts already charged; PAYE
+uses the additional annual liability. This supports positive supplementary pay
+in the regular payment period. Later-period payments must link to that period;
+refunds, reinstatement/backdated contributions and cross-year corrections remain
+unsupported. Exclude employees not receiving an additional payment.
 
 ## Automatic statutory calculations
 

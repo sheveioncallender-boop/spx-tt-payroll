@@ -17,3 +17,4 @@ from . import time_off_snapshot
 from . import payroll_dashboard
 
 from . import payroll_integrity
+from . import payroll_supplement

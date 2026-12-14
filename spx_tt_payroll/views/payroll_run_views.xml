@@ -63,11 +63,12 @@
         <field name="arch" type="xml">
             <form string="Payroll Run" class="o_tt_payroll_run_form">
                 <header>
+                    <field name="is_off_cycle" invisible="1"/>
                     <button name="action_load_employees" type="object" string="Generate Payroll"
                             class="btn-primary" invisible="state not in ['draft', 'attendance_review']"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_refresh_attendance" type="object" string="Refresh Attendance &amp; Time Off" help="Pull the latest native Odoo clockings and approved Time Off. Pay is recalculated and attendance confirmation and employee review must be completed again."
-                            invisible="state not in ['attendance_review', 'calculated'] or not employee_count"
+                            invisible="is_off_cycle or state not in ['attendance_review', 'calculated'] or not employee_count"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_clear_employees" type="object" string="Clear Employees"
                             invisible="state not in ['draft', 'attendance_review'] or not employee_count"
@@ -85,6 +86,9 @@
                     <button name="action_approve" type="object" string="Approve"
                             class="btn-primary" invisible="state not in ['calculated', 'under_review']"
                             groups="spx_tt_payroll.group_tt_payroll_manager"/>
+                    <button name="action_create_supplement" type="object" string="Additional Payment"
+                            invisible="is_off_cycle or state not in ['approved', 'paid']"
+                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_mark_paid" type="object" string="Mark Paid"
                             class="btn-primary" invisible="state != 'approved'"
                             groups="spx_tt_payroll.group_tt_payroll_manager"/>
@@ -115,8 +119,10 @@
                         <group string="Pay Period">
                             <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
                             <field name="pay_frequency_id" readonly="state != 'draft'"/>
-                            <field name="payroll_group_id" readonly="state != 'draft'"/>
-                            <field name="department_id" readonly="state != 'draft'"/>
+                            <field name="regular_run_id" invisible="not is_off_cycle" required="is_off_cycle" readonly="state != 'draft' or employee_count"/>
+                            <field name="supplement_reason" invisible="not is_off_cycle" required="is_off_cycle" readonly="state in ['approved', 'paid', 'cancelled']"/>
+                            <field name="payroll_group_id" invisible="is_off_cycle" readonly="state != 'draft'"/>
+                            <field name="department_id" invisible="is_off_cycle" readonly="state != 'draft'"/>
                         </group>
                         <group string="Dates">
                             <field name="date_start" readonly="state != 'draft'"/>
@@ -283,6 +289,7 @@
         <field name="arch" type="xml">
             <form string="Employee Payroll Calculation" class="o_tt_payroll_employee_form o_tt_payroll_calculation_form">
                 <header>
+                    <field name="is_off_cycle" invisible="1"/>
                     <button name="action_mark_reviewed" type="object" string="Mark Reviewed" class="btn-primary"
                             invisible="display_status in ['reviewed', 'on_hold', 'excluded'] or run_state in ['approved', 'paid', 'cancelled']"
                             groups="spx_tt_payroll.group_tt_payroll_reviewer"/>
@@ -296,20 +303,23 @@
                             invisible="review_state == 'excluded' or run_state in ['approved', 'paid', 'cancelled']"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_open_hours_adjustment_wizard" type="object" string="Adjust Payable Hours" class="btn-primary"
-                            invisible="run_state in ['approved', 'paid', 'cancelled']"
+                            invisible="is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_refresh_attendance" type="object" string="Refresh Attendance &amp; Time Off" help="Pull the latest native Odoo clockings and approved Time Off. Pay is recalculated and attendance confirmation and employee review must be completed again."
-                            invisible="run_state in ['approved', 'paid', 'cancelled']"
+                            invisible="is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_recalculate_earnings" type="object" string="Recalculate Pay"
                             invisible="run_state in ['approved', 'paid', 'cancelled']"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                    <button name="action_confirm_supplement" type="object" string="Confirm Additional Payment" class="btn-primary"
+                            invisible="not is_off_cycle or attendance_confirmed or run_state in ['approved', 'paid', 'cancelled']"
+                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_confirm_attendance" type="object" string="Confirm Attendance"
                             class="btn-primary"
-                            invisible="attendance_confirmed or run_state in ['approved', 'paid', 'cancelled']"
+                            invisible="is_off_cycle or attendance_confirmed or run_state in ['approved', 'paid', 'cancelled']"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_refresh_from_employee" type="object" string="Refresh Employee Profile"
-                            invisible="run_state in ['approved', 'paid', 'cancelled']"
+                            invisible="is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
                             confirm="Update this payroll with the employee's current pay details, attendance, Time Off, and recurring items? Manual entries will be kept. Taxes and contributions will be recalculated, and attendance and employee review will need to be confirmed again."
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_print_payslip" type="object" string="Print Payslip" icon="fa-print"
@@ -556,7 +566,7 @@
                                 </group>
                             </group>
                         </page>
-                        <page string="Attendance &amp; Hours" name="attendance">
+                        <page string="Attendance &amp; Hours" name="attendance" invisible="is_off_cycle">
                             <group>
                                 <group string="Attendance Snapshot">
                                     <field name="attendance_status" widget="badge"
@@ -588,7 +598,7 @@
                                     <field name="attendance_adjustment_hours" string="Approved Hours Adjustment" readonly="1"/>
                                     <div colspan="2">
                                         <button name="action_open_hours_adjustment_wizard" type="object" string="Adjust Payable Hours" class="btn-primary"
-                                            invisible="run_state in ['approved', 'paid', 'cancelled']"
+                                            invisible="is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
                                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                                     </div>
                                     <field name="payable_hours" readonly="1"/>

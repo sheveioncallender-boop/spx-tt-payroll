@@ -66,9 +66,23 @@ def opening_applies(profile, payment_date):
                 == payment_date.year and cutoff < payment_date)
 
 
+def annual_paye_liability(gross, nis, personal_allowance=90000, pension=0,
+                         other_deductions=0, credits=0, allow_resident_reliefs=True):
+    gross, nis, personal_allowance, pension, other_deductions, credits = (
+        Decimal(str(value)) for value in (gross, nis, personal_allowance, pension, other_deductions, credits)
+    )
+    if not allow_resident_reliefs:
+        pension = other_deductions = credits = Decimal(0)
+    relief = min(Decimal(60000), max(0, pension) + max(0, nis) * Decimal(".7")) if allow_resident_reliefs else Decimal(0)
+    chargeable = max(0, gross - personal_allowance - relief - other_deductions)
+    tax = min(chargeable, 1000000) * Decimal(".25") + max(0, chargeable - 1000000) * Decimal(".30")
+    return max(0, tax - credits), relief, chargeable
+
+
 def projected_paye(*, taxable, one_off, weekly_nis, frequency, start, end,
                    previous_taxable=0.0, previous_nis=0.0, previous_paye=0.0,
                    previous_periods=0, current_nis=None, current_weeks=None, future_nis=None, period_end=None,
+                   regular_current_nis=None,
                    personal_allowance=90000.0,
                    pension=0.0, other_deductions=0.0, credits=0.0,
                    allow_resident_reliefs=True):
@@ -92,12 +106,26 @@ def projected_paye(*, taxable, one_off, weekly_nis, frequency, start, end,
         annual_nis = previous_nis + max(0, money(current_nis)) + max(0, weekly_nis) * future_weeks
     if not allow_resident_reliefs:
         pension = other_deductions = credits = Decimal(0)
-    relief = min(Decimal(60000), max(0, pension) + annual_nis * Decimal(".7")) if allow_resident_reliefs else Decimal(0)
-    chargeable = max(0, annual_gross - personal_allowance - relief - other_deductions)
-    tax = min(chargeable, 1000000) * Decimal(".25") + max(0, chargeable - 1000000) * Decimal(".30")
-    amount = max(0, (tax - credits - previous_paye) / periods)
+    def liability(gross, nis):
+        return annual_paye_liability(gross, nis, personal_allowance, pension,
+                                     other_deductions, credits, allow_resident_reliefs)
+
+    tax, relief, chargeable = liability(annual_gross, annual_nis)
+    # Employment Regulations 5: withhold the extra liability from an
+    # exceptional payment now. Only ordinary pay is spread over future pays.
+    # Remove its *current* NIS increment when comparing the two liabilities;
+    # future contribution relief already excludes one-off earnings.
+    regular_annual_nis = annual_nis
+    if regular_current_nis is not None and current_nis is not None:
+        regular_annual_nis = max(0, annual_nis - money(current_nis) + money(regular_current_nis))
+    regular_tax, _, _ = liability(annual_gross - one_off, regular_annual_nis)
+    exceptional_tax = max(0, tax - regular_tax) if one_off > 0 else Decimal(0)
+    remaining_tax = max(0, tax - previous_paye)
+    regular_amount = max(0, (tax - exceptional_tax - previous_paye) / periods)
+    amount = min(remaining_tax, regular_amount + exceptional_tax)
     return dict(amount=float(amount), annual_gross=float(annual_gross), annual_nis=float(annual_nis),
-                relief=float(relief), chargeable=float(chargeable), periods=periods)
+                relief=float(relief), chargeable=float(chargeable), periods=periods,
+                exceptional_tax=float(min(remaining_tax, exceptional_tax)))
 
 
 def td1_is_current(profile, payment_date):

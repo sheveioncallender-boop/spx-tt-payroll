@@ -98,7 +98,7 @@ class TTPayrollRunItem(models.Model):
         default="manual",
         required=True,
     )
-    one_off = fields.Boolean(string="One-off Payment", help="Include this earning once in the annual PAYE projection, for example a bonus.")
+    one_off = fields.Boolean(string="One-off Payment", help="For a bonus or other exceptional earning: count it once and withhold its additional PAYE in this pay.")
     taxable = fields.Boolean(
         default=True,
         help="Technical compatibility field. PAYE uses Exclude from PAYE as the user-facing control.",

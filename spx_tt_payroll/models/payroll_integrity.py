@@ -113,17 +113,18 @@ class PayrollRunIntegrity(models.Model):
             previous = {line.id: [(i.id, i.amount) for i in line.item_line_ids] for line in lines}
             lines._calculate_statutory_items()
             for line in lines:
-                if run.pay_frequency_id.code == "OFF_CYCLE":
-                    raise UserError(_("Off-cycle statutory allocation is not validated in this build. Use a regular payroll for payment; keep off-cycle corrections in Draft."))
+                allowed_runs = run._completed_allocation_runs()
                 later = self.env["spx.tt.payroll.run.employee"].search_count([
                     ("employee_id", "=", line.employee_id.id), ("company_id", "=", run.company_id.id),
                     ("run_id", "!=", run.id), ("run_id.state", "in", ["approved", "paid"]),
+                    ("run_id", "not in", allowed_runs.ids),
                     ("review_state", "not in", ["on_hold", "excluded"]),
                     ("run_id.payment_date", ">=", run.payment_date),
                 ])
                 overlap = self.env["spx.tt.payroll.run.employee"].search_count([
                     ("employee_id", "=", line.employee_id.id), ("company_id", "=", run.company_id.id),
                     ("run_id", "!=", run.id), ("run_id.state", "in", ["approved", "paid"]),
+                    ("run_id", "not in", allowed_runs.ids),
                     ("review_state", "not in", ["on_hold", "excluded"]),
                     ("run_id.date_start", "<=", run.date_end), ("run_id.date_end", ">=", run.date_start),
                 ])

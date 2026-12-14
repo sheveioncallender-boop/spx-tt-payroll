@@ -414,6 +414,8 @@ class TTPayrollRunEmployee(models.Model):
         "item_line_ids.reference",
         "taxable_earnings",
         "run_id.payment_date",
+        "run_id.regular_run_id",
+        "run_id.supplement_reason",
         "run_id.payroll_year",
     )
     def _compute_statutory_display(self):
@@ -642,11 +644,15 @@ class TTPayrollRunEmployee(models.Model):
         upper = max(period_chargeable - period_threshold, 0.0)
         return lower * TT_LOWER_TAX_RATE / 100.0 + upper * TT_UPPER_TAX_RATE / 100.0
 
+    def _statutory_earnings(self):
+        self.ensure_one()
+        return self.item_line_ids.filtered(lambda item: item.category == "earning")
+
     def _calculate_statutory_items(self):
         for line in self:
             if line.run_state in ("approved", "paid", "cancelled"):
                 continue
-            earnings = line.item_line_ids.filtered(lambda item: item.category == "earning")
+            earnings = line._statutory_earnings()
             gross_earnings = sum(earnings.mapped("amount"))
             taxable_earnings = sum(
                 earnings.filtered(lambda item: not item.exclude_from_paye).mapped("amount")
@@ -737,6 +743,15 @@ class TTPayrollRunEmployee(models.Model):
                 recurring_nis_earnings = sum(earnings.filtered(
                     lambda item: item.nis_applicable and not item.one_off
                 ).mapped("amount"))
+                regular_current_nis = employee_nis
+                if one_off and not line.nis_exempt and not class_z and nis_table_available:
+                    regular_nis_earnings = sum(earnings.filtered(
+                        lambda item: item.nis_applicable and not (item.one_off and not item.exclude_from_paye)
+                    ).mapped("amount"))
+                    regular_current_nis = sum(
+                        (line._find_nis_class(regular_nis_earnings, day) or {}).get("employee_weekly", 0.0)
+                        for day in contribution_dates
+                    )
                 # Forecast relief from dated future contributions. A delayed
                 # payment must not carry the old NIS rate into the next year.
                 future_nis = 0.0
@@ -750,7 +765,7 @@ class TTPayrollRunEmployee(models.Model):
                 result = projected_paye(
                     taxable=taxable_earnings, one_off=one_off,
                     weekly_nis=0.0, current_nis=employee_nis, current_weeks=len(contribution_dates),
-                    future_nis=future_nis,
+                    future_nis=future_nis, regular_current_nis=regular_current_nis,
                     frequency=line._normal_frequency_code(),
                     start=line.run_id.date_start, end=payment_date, period_end=line.run_id.date_end,
                     previous_taxable=prior["taxable"], previous_nis=prior["employee_nis"],
@@ -768,6 +783,8 @@ class TTPayrollRunEmployee(models.Model):
                     "%.2f pays remaining. PAYE TT$%.2f. Only confirmed, current TD1 adjustments apply."
                 ) % (result["annual_gross"], personal, result["relief"], result["chargeable"],
                      prior["paye"], result["periods"], line.currency_id.round(paye_amount))
+                if one_off:
+                    paye_note += _(" Additional tax on this one-off payment: TT$%.2f, withheld in this pay.") % line.currency_id.round(result["exceptional_tax"])
             line._set_statutory_line(
                 "paye", paye_amount, _("Year-to-date projection"), paye_note
             )
@@ -938,12 +955,6 @@ class TTPayrollRunEmployee(models.Model):
                 add("irregular_payment_calendar", _("Payment timing needs a payroll calendar"),
                     _("This monthly or semi-monthly payment falls outside its usual period. A dated payment calendar is needed to forecast annual PAYE accurately."),
                     "calculation", _("Review Calculation"), 44)
-        if not (profile and profile.paye_exempt) and self.item_line_ids.filtered(
-            lambda item: item.category == "earning" and not item.exclude_from_paye and item.one_off and item.amount > 0
-        ):
-            add("exceptional_paye_timing", _("One-off PAYE withholding needs validation"),
-                _("The draft spreads projected tax over remaining pays, matching the reference calculator. Withholding timing for exceptional payments needs an IRD worked example before this payroll can be approved."),
-                "calculation", _("Review Calculation"), 44)
         if payment_date and payment_date.year != 2026:
             add("unsupported_statutory_year", _("Statutory rules need validation for this payroll year"),
                 _("This build validates 2026 payroll rules. Update the validated PAYE, NIS and Health Surcharge rules before approving another year, including employees with an NIS exemption."),
@@ -999,7 +1010,7 @@ class TTPayrollRunEmployee(models.Model):
             add("cross_year_payroll", _("Payroll and payment dates cross a tax year"),
                 _("This build has not validated cross-year earnings and contribution allocation. Keep this payroll in Draft until that treatment is supported."),
                 "calculation", _("Review Calculation"), 49)
-        insurable = sum(self.item_line_ids.filtered(lambda item: item.category == "earning" and item.nis_applicable).mapped("amount"))
+        insurable = sum(self._statutory_earnings().filtered("nis_applicable").mapped("amount"))
         if (not self.nis_exempt and contribution_dates
                 and all(self._nis_table_for_date(day) for day in contribution_dates)
                 and 0 < insurable and not self._find_nis_class(insurable)):
@@ -1211,6 +1222,8 @@ class TTPayrollRunEmployee(models.Model):
     @api.depends(
         "employee_id.birthday",
         "run_id.payment_date",
+        "run_id.regular_run_id",
+        "run_id.supplement_reason",
         "run_id.date_start",
         "run_id.date_end",
         "pay_basis",

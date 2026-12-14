@@ -1,4 +1,4 @@
-# Statutory validation — v19.0.1.9.3
+# Statutory validation — v19.0.1.9.4
 
 This release expands regression coverage. Passing tests demonstrate the listed
 scenarios; they do not certify every employment arrangement or future tax year.
@@ -19,6 +19,40 @@ Reports remain a separate phase.
 Secondary comparison requested by the project owner:
 https://ttpaysheet.com/trinidad-paye-nis-calculator. This is a first-pay example,
 not an oracle for every year-to-date, bonus or special-employment scenario.
+
+## v1.9.4 exceptional and supplementary payments
+
+Employment Regulations 2 and 5 are implemented as a comparison of annual tax
+liability with and without the exceptional payment. The additional liability is
+withheld now; ordinary tax continues across the remaining regular pays. Current
+NIS relief is also compared with/without the taxable bonus. Credits are applied
+once to each liability; previous overpayment cannot generate an automatic refund.
+This is the implementation interpretation of the published regulations, not a
+claim of an individual IRD determination or an externally certified payslip.
+
+January salary 9,500 plus taxable bonus 5,000: ordinary annual tax 4,889.80;
+with-bonus annual tax 6,106.55; incremental tax 1,216.75. January PAYE 1,624.23,
+employee NIS 678, Health Surcharge 33, net 12,164.77. February PAYE 407.48;
+full-year PAYE reconciles to 6,106.55. This supersedes the earlier draft spreading
+policy and the v1.9.3 blanket bonus blocker below.
+
+A supplementary run links to an approved/paid regular payroll from the same
+company and contribution/payment period. It never imports clockings, regular
+wages or recurring items. NIS/Health Surcharge assess combined earnings less
+charges already saved on the regular run and prior supplements. Additional PAYE
+compares annual liability before/after this payment; future pay uses the regular
+run's recurring earnings. Approval allows only these linked overlaps and still
+rejects unrelated/later completed payrolls and stale reviewed calculations.
+
+For a separate 5,000 bonus after the 9,500 January regular payment: additional
+employee NIS 190, employer NIS 380, Health Surcharge 0, PAYE 1,216.75, net 3,593.25.
+A further 1,000 adds PAYE 250 and no additional contributions at the top class.
+Existing approved/paid records and payslip snapshots remain immutable.
+
+NIBTT specifies that retroactive increases/bonuses change the class for the
+week/fortnight/month of payment. Reinstatement of reduced pay has separate
+backdated contribution treatment and is not implemented by this positive-payment
+flow. Neither negative refunds nor unsupported periods gain approval support.
 
 ## v1.9.3 payment calendars and migration balances
 

@@ -33,7 +33,7 @@ class ProjectionTests(unittest.TestCase):
     def test_one_off_bonus_not_repeated_twelve_times(self):
         result=self.calculate(taxable=10500,one_off=1000)
         self.assertEqual(result["annual_gross"],115000)
-        self.assertAlmostEqual(result["amount"],428.3166666667,places=7)
+        self.assertAlmostEqual(result["amount"],657.4833333333,places=7)
 
     def test_december_settles_remaining_projected_tax(self):
         result=self.calculate(start=date(2026,12,1),end=date(2026,12,31),previous_taxable=104500,
@@ -74,10 +74,10 @@ class StatutoryProjectionValidation(unittest.TestCase):
     calculate = ProjectionTests.calculate
     def test_bonus_current_nis_not_repeated_in_future_months(self):
         result = self.calculate(taxable=14500, one_off=5000, weekly_nis=122,
-                                current_nis=678, current_weeks=4)
+                                current_nis=678, current_weeks=4, regular_current_nis=488)
         self.assertEqual(result['annual_gross'], 119000)
         self.assertEqual(result['annual_nis'], 6534)
-        self.assertAlmostEqual(result['amount'], 508.8791666667, places=7)
+        self.assertAlmostEqual(result['amount'], 1624.2333333333, places=7)
 
     def test_new_weekly_starter_only_projects_remaining_year(self):
         result = self.calculate(taxable=2000, frequency='WEEKLY', weekly_nis=109.4,
@@ -115,7 +115,7 @@ class StatutoryProjectionValidation(unittest.TestCase):
             bonus = 5000 if month == 1 else 0
             current_nis = (169.5 if bonus else 122)*weeks
             result = self.calculate(taxable=9500+bonus, one_off=bonus, weekly_nis=122,
-                                    current_nis=current_nis, current_weeks=weeks,
+                                    current_nis=current_nis, current_weeks=weeks, regular_current_nis=122*weeks,
                                     start=start,end=end,previous_taxable=taxable,
                                     previous_nis=nis,previous_paye=paye,previous_periods=month-1)
             paye += float(Decimal(str(result['amount'])).quantize(Decimal('.01'), rounding=ROUND_HALF_UP))
@@ -225,3 +225,47 @@ class PaymentCalendarTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExceptionalWithholdingTests(unittest.TestCase):
+    calculate = ProjectionTests.calculate
+
+    def test_current_bonus_tax_not_deferred(self):
+        result = self.calculate(taxable=14500, one_off=5000, current_nis=678,
+                                regular_current_nis=488, future_nis=5856)
+        self.assertEqual(result['exceptional_tax'],1216.75)
+        self.assertAlmostEqual(result['amount'],1624.2333333333,places=7)
+        following = self.calculate(start=date(2026,2,1), end=date(2026,2,28),
+            previous_taxable=14500,previous_nis=678,previous_paye=1624.23,previous_periods=1)
+        self.assertAlmostEqual(following['amount'],407.4836363636,places=7)
+
+    def test_bonus_crosses_upper_tax_band(self):
+        # No NIS: recurring 1,090,000 less 90,000 allowance = 1m at 25%.
+        result = self.calculate(taxable=1090000/12+10000,one_off=10000,weekly_nis=0)
+        self.assertAlmostEqual(result['exceptional_tax'],3000,places=2)
+        self.assertAlmostEqual(result['amount'],250000/12+3000,places=2)
+
+    def test_bonus_uses_remaining_allowance(self):
+        result=self.calculate(taxable=12000,one_off=5000,weekly_nis=0)
+        self.assertEqual(result['amount'],0)
+        result=self.calculate(taxable=17000,one_off=10000,weekly_nis=0)
+        self.assertEqual(result['amount'],1000)
+
+    def test_credits_apply_to_both_liabilities_once(self):
+        result=self.calculate(taxable=14500,one_off=5000,current_nis=678,
+            regular_current_nis=488,future_nis=5856,credits=5500)
+        self.assertEqual(result['amount'],606.55)
+        self.assertEqual(result['exceptional_tax'],606.55)
+
+    def test_previous_overpayment_caps_bonus_deduction(self):
+        result=self.calculate(taxable=14500,one_off=5000,current_nis=678,
+            regular_current_nis=488,future_nis=5856,previous_paye=6000)
+        self.assertEqual(result['amount'],106.55)
+        self.assertEqual(result['exceptional_tax'],106.55)
+        self.assertEqual(self.calculate(taxable=14500,one_off=5000,previous_paye=9000)['amount'],0)
+
+    def test_nis_class_jump_cannot_create_negative_bonus_tax(self):
+        result=self.calculate(taxable=9500.01,one_off=.01,current_nis=600,
+            regular_current_nis=488,future_nis=5856)
+        self.assertEqual(result['exceptional_tax'],0)
+        self.assertGreaterEqual(result['amount'],0)
