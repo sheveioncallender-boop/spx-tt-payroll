@@ -310,7 +310,7 @@
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_refresh_from_employee" type="object" string="Refresh Employee Profile"
                             invisible="run_state in ['approved', 'paid', 'cancelled']"
-                            confirm="Refresh employee pay details, attendance, Time Off, and automatic payroll items? Manual entries and statutory values will be kept."
+                            confirm="Update this payroll with the employee's current pay details, attendance, Time Off, and recurring items? Manual entries will be kept. Taxes and contributions will be recalculated, and attendance and employee review will need to be confirmed again."
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                     <button name="action_print_payslip" type="object" string="Print Payslip" icon="fa-print"
                             groups="spx_tt_payroll.group_tt_payroll_user"/>
@@ -506,7 +506,7 @@
                                     <field name="manual_amount" readonly="1"/>
                                     <field name="amount" widget="monetary" readonly="1" sum="Employer Contributions"/>
                                     <field name="reference" optional="show"/>
-                                    <field name="statutory_code" optional="show"/>
+                                    <field name="statutory_code" optional="hide"/>
                                     <field name="source" optional="hide"/>
                                     <field name="note" optional="hide"/>
                                 </list>

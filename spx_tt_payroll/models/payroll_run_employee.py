@@ -1960,6 +1960,10 @@ class TTPayrollRunEmployee(models.Model):
     def _get_payslip_report_values(self):
         self.ensure_one()
         summary = self._payslip_summary_values()
+        payroll_timezone = self.company_id.resource_calendar_id.tz or "America/Port_of_Spain"
+        generated_at = fields.Datetime.context_timestamp(
+            self.with_context(tz=payroll_timezone), fields.Datetime.now()
+        )
         payment_label = self._selection_label(
             "payment_method", self.payment_method, _("Payment")
         )
@@ -1981,6 +1985,7 @@ class TTPayrollRunEmployee(models.Model):
             ),
             "masked_account": self._masked_bank_account(),
             "is_draft": self.run_state not in ("approved", "paid"),
+            "generated_at": generated_at.strftime("%d %b %Y %I:%M %p %Z"),
         }
 
     def action_preview_payslip(self):

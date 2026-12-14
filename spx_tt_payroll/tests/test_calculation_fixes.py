@@ -1,4 +1,7 @@
 """Run on an Odoo 19 test database; all records are transaction-isolated."""
+from datetime import datetime
+from unittest.mock import patch
+
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase, new_test_user
 from odoo.exceptions import AccessError, UserError
@@ -206,6 +209,21 @@ class TestCalculationFixes(TransactionCase):
         for body in bodies:
             self.assertIn('charset="utf-8"', str(body).lower())
             self.assertIn("QA — José", str(body))
+
+    def test_payslip_identifies_currency_and_uses_payroll_timezone(self):
+        _, line = self.new_run()
+        line.company_id.resource_calendar_id.tz = "America/Port_of_Spain"
+        line.currency_id.symbol = "TTD$"
+        # A UTC timestamp just after midnight belongs to the previous day in TT.
+        with patch("odoo.fields.Datetime.now", return_value=datetime(2026, 1, 31, 2, 30)):
+            payload = line.with_context(tz="UTC")._get_payslip_report_values()
+            self.assertEqual(payload["generated_at"], "30 Jan 2026 10:30 PM AST")
+            report = self.env.ref("spx_tt_payroll.action_report_tt_payroll_payslip_pdf")
+            html, _ = report._render_qweb_html(report, line.ids)
+        text = html.decode("utf-8")
+        self.assertIn("All amounts in:", text)
+        self.assertIn("TTD$", text)
+        self.assertIn("30 Jan 2026 10:30 PM AST", text)
 
     def test_hourly_weekly_native_clockings_match_calculator(self):
         self._january_clockings()
