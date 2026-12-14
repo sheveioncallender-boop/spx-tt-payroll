@@ -12,6 +12,9 @@ from .calculation_security import INTERNAL, WORKFLOW, internal
 # Official NIBTT earnings classes effective 5 January 2026.
 # Amounts are weekly contributions. A None maximum means no upper limit.
 NIS_2026_EFFECTIVE_DATE = date(2026, 1, 5)
+# NIBTT published a replacement table effective 4 January 2027. Until that
+# table is validated here, never silently continue using the 2026 rates.
+NIS_2026_END_DATE = date(2027, 1, 4)
 NIS_2026_CLASSES = (
     ("I", 200.00, 339.99, 867.00, 1472.99, 14.60, 29.20, 2.20),
     ("II", 340.00, 449.99, 1473.00, 1949.99, 21.30, 42.60, 3.20),
@@ -610,7 +613,9 @@ class TTPayrollRunEmployee(models.Model):
             age = line._employee_age_on_payment_date()
             weeks = line._statutory_week_count()
             payment_date = line.run_id.payment_date or line.run_id.date_end
-            nis_table_available = bool(payment_date and payment_date >= NIS_2026_EFFECTIVE_DATE)
+            nis_table_available = bool(
+                payment_date and NIS_2026_EFFECTIVE_DATE <= payment_date < NIS_2026_END_DATE
+            )
             nis_class = (
                 line._find_nis_class(nis_earnings)
                 if nis_earnings > 0 and nis_table_available
@@ -624,7 +629,7 @@ class TTPayrollRunEmployee(models.Model):
             if line.nis_exempt:
                 nis_note = _("NIS exempt on the employee payroll profile.")
             elif not nis_table_available:
-                nis_note = _("Automatic NIS is unavailable because this build contains the table effective 5 January 2026 and the payroll date is earlier.")
+                nis_note = _("Automatic NIS is unavailable for this payroll date. This build supports the table effective 5 January 2026, before the replacement rates effective 4 January 2027. Update the validated rate table before approval.")
                 nis_reference = _("Rate table required")
             elif not nis_class:
                 nis_note = _("No NIS contribution: insurable earnings are below Class I or zero.")
@@ -847,9 +852,9 @@ class TTPayrollRunEmployee(models.Model):
 
         payment_date = self.run_id.payment_date or self.run_id.date_end
         profile = self._get_statutory_profile()
-        if payment_date and payment_date < NIS_2026_EFFECTIVE_DATE and not self.nis_exempt:
+        if payment_date and not (NIS_2026_EFFECTIVE_DATE <= payment_date < NIS_2026_END_DATE) and not self.nis_exempt:
             add("unsupported_nis_date", _("NIS rate table is unavailable for this date"),
-                _("This build supports NIS from 5 January 2026. Do not approve an earlier payroll."),
+                _("This build supports NIS from 5 January 2026 until the replacement rates take effect on 4 January 2027. Update the validated rate table before approving this payroll."),
                 "calculation", _("Review Calculation"), 45)
         if profile and not td1_is_current(profile, payment_date) and any([
             profile.personal_allowance_override, profile.approved_pension_annuity_annual,

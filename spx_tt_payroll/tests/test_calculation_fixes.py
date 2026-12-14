@@ -225,6 +225,17 @@ class TestCalculationFixes(TransactionCase):
         self.assertIn("TTD$", text)
         self.assertIn("30 Jan 2026 10:30 PM AST", text)
 
+    def test_expired_nis_table_blocks_2027_approval(self):
+        run, line = self.full_pay()
+        run.payment_date = "2027-01-04"
+        self.assertEqual(line.employee_nis_amount, 0)
+        self.assertEqual(line.employer_nis_amount, 0)
+        self.assertIn("unsupported_nis_date", {item["code"] for item in line._get_attention_items()})
+        with self.assertRaises(UserError):
+            line.action_mark_reviewed()
+        with self.assertRaises(UserError):
+            run.action_approve()
+
     def test_hourly_weekly_native_clockings_match_calculator(self):
         self._january_clockings()
         weekly = self.env.ref("spx_tt_payroll.pay_frequency_weekly")
