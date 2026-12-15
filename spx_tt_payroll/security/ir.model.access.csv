@@ -40,3 +40,9 @@ access_tt_payroll_reporting_user,Payroll reports,model_spx_tt_payroll_reporting,
 access_nis_allocation_user,NIS reporting history,model_spx_tt_nis_allocation,spx_tt_payroll.group_tt_payroll_user,1,0,0,0
 access_nis_allocation_wizard,NIS allocation wizard,model_spx_tt_nis_allocation_wizard,spx_tt_payroll.group_tt_payroll_manager,1,1,1,1
 access_nis_allocation_week,NIS allocation weeks,model_spx_tt_nis_allocation_week,spx_tt_payroll.group_tt_payroll_manager,1,1,1,1
+access_td4_return_user,Annual returns,model_spx_tt_td4_return,spx_tt_payroll.group_tt_payroll_user,1,0,0,0
+access_td4_return_manager,Annual returns manager,model_spx_tt_td4_return,spx_tt_payroll.group_tt_payroll_manager,1,1,1,1
+access_td4_line_user,Annual certificates,model_spx_tt_td4_line,spx_tt_payroll.group_tt_payroll_user,1,0,0,0
+access_td4_line_manager,Annual certificates manager,model_spx_tt_td4_line,spx_tt_payroll.group_tt_payroll_manager,1,1,1,1
+access_td4_audit,Annual history,model_spx_tt_td4_audit,spx_tt_payroll.group_tt_payroll_user,1,0,0,0
+access_td4_download,Annual downloads,model_spx_tt_td4_download,spx_tt_payroll.group_tt_payroll_user,1,0,1,1

@@ -21,3 +21,5 @@ from . import payroll_supplement
 
 from . import statutory_direction
 from . import nis_reporting
+
+from . import td4_return

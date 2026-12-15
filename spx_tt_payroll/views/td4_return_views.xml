@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_td4_line_form" model="ir.ui.view">
+        <field name="name">spx.tt.td4.line.form</field>
+        <field name="model">spx.tt.td4.line</field>
+        <field name="arch" type="xml">
+            <form string="Employee TD4" create="false" delete="false" duplicate="false">
+                <header>
+                    <button name="action_verify" type="object" string="Verify Certificate" class="btn-primary" invisible="verified_at" groups="spx_tt_payroll.group_tt_payroll_manager"/>
+                    <button name="action_editable_pdf" type="object" string="Download Editable TD4" invisible="not verified_at"/>
+                    <button name="action_print_pdf" type="object" string="Print TD4" invisible="not verified_at"/>
+                </header>
+                <sheet>
+                    <h1><field name="employee_name" readonly="verified_at"/></h1>
+                    <group>
+                        <field name="return_id" readonly="1"/>
+                        <field name="employee_id" readonly="1"/>
+                        <field name="company_id" invisible="1"/><field name="currency_id" invisible="1"/>
+                    </group>
+                    <div class="alert alert-info" role="alert">Income TD4 — saved payroll figures are filled automatically. Confirm the annual classifications, TD1 deductions and actual weeks from supporting records. No payroll or native employee record is changed here.</div>
+                    <notebook>
+                        <page string="Certificate">
+                            <group>
+                                <group string="Employee Details">
+                                    <field name="employee_address" readonly="verified_at"/>
+                                    <field name="employee_bir" readonly="verified_at"/>
+                                    <field name="employee_nis" readonly="verified_at"/>
+                                </group>
+                                <group string="TD1 and Employment">
+                                    <field name="td1_deductions" readonly="verified_at"/>
+                                    <field name="weeks_employed" readonly="verified_at"/>
+                                    <div class="text-muted" colspan="2">TD1 deductions are not total payroll deductions. Weeks employed are not the number of payroll runs.</div>
+                                </group>
+                            </group>
+                            <group>
+                                <group string="Earnings — Columns 3 to 9">
+                                    <field name="remuneration" readonly="verified_at"/>
+                                    <field name="commission" readonly="verified_at"/>
+                                    <field name="allowance_it76" readonly="verified_at"/>
+                                    <field name="travel_allowance" readonly="verified_at"/>
+                                    <field name="other_allowance" readonly="verified_at"/>
+                                    <field name="previous_income" readonly="verified_at"/>
+                                    <field name="savings_plan" readonly="verified_at"/>
+                                    <field name="gross_earnings"/>
+                                    <field name="difference" decoration-danger="difference != 0"/>
+                                </group>
+                                <group string="Approved Benefits and Deductions">
+                                    <field name="employer_fund" readonly="verified_at"/>
+                                    <field name="travel_dispensation" readonly="verified_at"/>
+                                    <field name="employee_pension" readonly="verified_at"/>
+                                    <field name="nis"/><field name="paye"/>
+                                    <div class="text-muted" colspan="2">Employer NIS is not an approved-fund contribution. Excluding an earning from PAYE does not establish a BIR-approved benefit.</div>
+                                    <separator string="Health Surcharge"/>
+                                    <field name="hs_high_weeks" readonly="verified_at"/>
+                                    <field name="hs_low_weeks" readonly="verified_at"/>
+                                    <field name="hs_weeks"/><field name="hs"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Payroll Sources">
+                            <group><group><field name="source_gross"/><field name="source_excluded"/></group><group><field name="source_other"/><field name="source_employer_other"/></group></group>
+                            <field name="source_html" nolabel="1"/>
+                        </page>
+                        <page string="Verification">
+                            <p>Confirm this is employment Income, not a Pension or Severance certificate. Verify the name, address, BIR/NIS numbers, TD1 deductions, income categories, approved benefits and actual employment/Health Surcharge weeks. Reconcile any opening balances, refunds or previous-year payments against the original records.</p>
+                            <group>
+                                <field name="verification_note" readonly="verified_at" placeholder="Record the documents checked and explain any corrections or classifications."/>
+                                <field name="evidence" filename="evidence_name" readonly="verified_at"/>
+                                <field name="evidence_name" invisible="1"/>
+                                <field name="verified_by"/><field name="verified_at"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_td4_return_list" model="ir.ui.view">
+        <field name="name">spx.tt.td4.return.list</field><field name="model">spx.tt.td4.return</field>
+        <field name="arch" type="xml"><list delete="false" decoration-success="state == 'ready'">
+            <field name="name"/><field name="company_id" groups="base.group_multi_company"/>
+            <field name="source_scope"/><field name="employee_count"/><field name="currency_id" column_invisible="1"/>
+            <field name="gross_total"/><field name="paye_total"/><field name="hs_total"/><field name="state" widget="badge"/>
+        </list></field>
+    </record>
+    <record id="view_td4_return_form" model="ir.ui.view">
+        <field name="name">spx.tt.td4.return.form</field><field name="model">spx.tt.td4.return</field>
+        <field name="arch" type="xml">
+            <form string="TD4 and Annual PAYE" delete="false" duplicate="false">
+                <header>
+                    <button name="action_load_payroll" type="object" string="Load Payroll" class="btn-primary" invisible="state != 'draft'" groups="spx_tt_payroll.group_tt_payroll_manager" confirm="Reload annual payroll? Unverified preparation entries will be replaced with saved payroll figures."/>
+                    <button name="action_finalize" type="object" string="Finalize Annual Return" invisible="state != 'draft'" groups="spx_tt_payroll.group_tt_payroll_manager"/>
+                    <button name="action_print_pdfs" type="object" string="Print TD4s" invisible="state != 'ready'"/>
+                    <button name="action_editable_pdfs" type="object" string="Editable TD4s" invisible="state != 'ready'"/>
+                    <button name="action_csv" type="object" string="Export PAYE CSV" invisible="state != 'ready'"/>
+                    <button name="action_revision" type="object" string="Create Revision" invisible="not source_hash" groups="spx_tt_payroll.group_tt_payroll_manager"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <h1>TD4 &amp; Annual PAYE</h1>
+                    <p class="text-muted">Prepare employment Income certificates using the original IRD PDF. Odoo fills its existing editable fields. Downloads do not submit a return, sign a certificate or record tax remittance.</p>
+                    <field name="source_hash" invisible="1"/>
+                    <div class="alert alert-warning" role="alert" invisible="not checks"><field name="checks" nolabel="1"/></div>
+                    <group>
+                        <group><field name="company_id" readonly="source_hash" groups="base.group_multi_company"/>
+                            <field name="income_year" readonly="source_hash"/><field name="source_scope" readonly="source_hash"/>
+                            <field name="currency_id" invisible="1"/><field name="previous_id" invisible="not previous_id"/>
+                            <field name="revision_reason" invisible="not previous_id" readonly="state != 'draft'"/>
+                        </group>
+                        <group><field name="employee_count"/><field name="gross_total"/><field name="paye_total"/><field name="hs_total"/></group>
+                    </group>
+                    <notebook>
+                        <page string="Employee Certificates">
+                            <field name="line_ids" readonly="1">
+                                <list create="false" delete="false" decoration-success="verified_at">
+                                    <field name="employee_name"/><field name="employee_bir"/><field name="currency_id" column_invisible="1"/>
+                                    <field name="gross_earnings"/><field name="nis"/><field name="paye"/><field name="hs"/>
+                                    <field name="verified_by"/><field name="verified_at"/>
+                                    <button name="action_open" type="object" string="Open Certificate" icon="fa-external-link"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Employer Details">
+                            <group><field name="employer_name" readonly="state != 'draft'"/><field name="employer_address" readonly="state != 'draft'"/>
+                                <field name="employer_bir" readonly="state != 'draft'"/><field name="employer_paye" readonly="state != 'draft'"/>
+                            </group>
+                        </page>
+                        <page string="CSV and Printing">
+                            <p>Editable TD4s downloads one official fillable PDF per employee in a ZIP file. Print TD4s produces one PDF with fixed values. Apply the employer stamp and initials separately. Editing a downloaded PDF does not update Odoo or the annual CSV; record corrections through a new revision so the documents agree.</p>
+                            <p>Use plain white paper of at least 20 lb and narrow margins. The IRD guide permits statement, Letter or A4 paper and two certificates per sheet. Keep the original form header unchanged.</p>
+                            <div class="alert alert-warning" role="alert">The IRD CSV guide specifies cents in its field table and whole dollars in its document guidelines. Confirm the current upload format with IRD/e-Tax before exporting. This setting affects only CSV amounts; certificates retain cents.</div>
+                            <group><field name="rounding" readonly="state != 'draft'"/><field name="rounding_reference" readonly="state != 'draft'"/></group>
+                            <p>CSV contains the 27 supplementary fields without a header. Upload the complete file as the sole supplementary file for the return. Check the e-Tax validation and summary totals before submitting. PAYE remittances and submission remain separate.</p>
+                        </page>
+                        <page string="History">
+                            <group><group><field name="prepared_by"/><field name="prepared_at"/></group><group><field name="finalized_by"/><field name="finalized_at"/></group></group>
+                            <field name="audit_ids" readonly="1"><list create="false" delete="false"><field name="changed_at"/><field name="changed_by"/><field name="description"/></list></field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_td4_returns" model="ir.actions.act_window">
+        <field name="name">TD4 &amp; Annual PAYE</field><field name="res_model">spx.tt.td4.return</field><field name="view_mode">list,form</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Prepare annual employee certificates</p><p>Load saved payroll, verify annual details and fill the original Ministry/IRD TD4 form.</p></field>
+    </record>
+    <record id="rule_td4_return_company" model="ir.rule"><field name="name">Annual returns by company</field><field name="model_id" ref="model_spx_tt_td4_return"/><field name="domain_force">[('company_id', 'in', company_ids)]</field></record>
+    <record id="rule_td4_line_company" model="ir.rule"><field name="name">Annual certificates by company</field><field name="model_id" ref="model_spx_tt_td4_line"/><field name="domain_force">[('company_id', 'in', company_ids)]</field></record>
+    <record id="rule_td4_audit_company" model="ir.rule"><field name="name">Annual history by company</field><field name="model_id" ref="model_spx_tt_td4_audit"/><field name="domain_force">[('company_id', 'in', company_ids)]</field></record>
+    <record id="rule_td4_download_owner" model="ir.rule"><field name="name">Own annual downloads in allowed companies</field><field name="model_id" ref="model_spx_tt_td4_download"/><field name="domain_force">[('company_id', 'in', company_ids), ('create_uid', '=', user.id)]</field></record>
+    <template id="td4_source_content">
+        <div style="overflow-x:auto">
+            <p>Amounts below were saved when this annual preparation was loaded. Changes to an approved payroll are not made here.</p>
+            <t t-foreach="source.get('payroll', [])" t-as="row">
+                <h5><span t-out="row['payroll']"/> — <span t-out="row['pay_date']"/> — <span t-out="'Paid' if row['state'] == 'paid' else 'Approved, unpaid'"/></h5>
+                <table class="table table-sm"><thead><tr><th>Saved Item</th><th>Category</th><th class="text-end">Amount (TTD)</th><th>PAYE Exclusion</th></tr></thead><tbody>
+                    <tr t-foreach="row['items']" t-as="item"><td t-out="item['description']"/><td t-out="item['category']"/><td class="text-end" t-out="'%.2f' % item['amount']"/><td t-out="'Excluded' if item['excluded'] and item['category'] == 'earning' else ''"/></tr>
+                </tbody></table>
+            </t>
+            <t t-foreach="source.get('openings', [])" t-as="opening">
+                <h5>Opening balances through <span t-out="opening['opening_ytd_date']"/></h5>
+                <p>Included in annual figures: gross <span t-out="'%.2f' % opening['opening_gross']"/>; PAYE <span t-out="'%.2f' % opening['opening_paye']"/>; NIS <span t-out="'%.2f' % opening['opening_employee_nis']"/>; Health Surcharge <span t-out="'%.2f' % opening['opening_health_surcharge']"/>. Verify the original annual classifications and weeks; these are not inferred from opening period counts.</p>
+            </t>
+        </div>
+    </template>
+</odoo>

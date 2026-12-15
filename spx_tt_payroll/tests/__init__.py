@@ -11,3 +11,5 @@ from . import test_statutory_resolution
 from . import test_reporting
 from . import test_statutory_reporting
 from . import test_nis_reporting
+
+from . import test_td4_return

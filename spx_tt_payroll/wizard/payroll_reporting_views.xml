@@ -6,6 +6,7 @@
         <field name="arch" type="xml">
             <form string="Payroll Reports" create="false" duplicate="false">
                 <header>
+                    <button name="action_td4_returns" type="object" string="TD4 &amp; Annual PAYE" icon="fa-file-pdf-o"/>
                     <button name="action_preview" type="object" string="View Report" class="btn-primary"/>
                     <button name="action_print_pdf" type="object" string="Print PDF" icon="fa-print"/>
                     <button name="action_export_xlsx" type="object" string="Export Excel" icon="fa-download"/>
