@@ -75,7 +75,7 @@ class TD4Return(models.Model):
 
     name = fields.Char(compute='_compute_name', store=True)
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company, index=True)
-    currency_id = fields.Many2one(related='company_id.currency_id')
+    currency_id = fields.Many2one(related='company_id.currency_id', store=True, depends=['company_id'])
     income_year = fields.Integer(required=True, default=lambda self: fields.Date.context_today(self).year)
     source_scope = fields.Selection([('paid', 'Paid payroll'), ('completed', 'Approved and paid — preparation only')],
         required=True, default='paid', string='Include')
@@ -233,6 +233,10 @@ class TD4Return(models.Model):
         for profile in profiles:
             if not any(profile[key] for key in OPENING if key != 'opening_ytd_date'):
                 continue
+            if any(not math.isfinite(profile[key]) for key in OPENING if key != 'opening_ytd_date'):
+                raise UserError(_('Opening balances must contain finite amounts for %s.', profile.employee_id.name))
+            if self.currency_id.compare_amounts(profile.opening_taxable_earnings, profile.opening_gross) > 0:
+                raise UserError(_('Opening gross pay is missing or below taxable earnings for %s. Complete the original gross balance before preparing the annual return.', profile.employee_id.name))
             cutoff = profile.opening_ytd_date
             if not cutoff or cutoff.year != self.income_year:
                 raise UserError(_('Check the opening-balance cutoff for %s.', profile.employee_id.name))

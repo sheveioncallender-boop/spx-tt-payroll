@@ -343,6 +343,24 @@ class TestTD4Return(HttpCase):
         self.assertEqual(certificate.hs_weeks, 30)
         self.assertEqual(report._csv().decode().strip().split(',')[22:26], ['30', '20', '10', '213.00'])
 
+    def test_legacy_opening_taxable_balance_cannot_be_reported_as_zero_gross(self):
+        profile = self.env['spx.tt.employee.statutory.profile'].create({
+            'employee_id': self.employee.id, 'opening_ytd_year': 2026,
+            'opening_ytd_date': '2026-12-31', 'opening_taxable_earnings': 1000})
+        report = self.annual()
+        with self.assertRaises(UserError): report.action_load_payroll()
+        self.assertFalse(report.line_ids)
+        profile.opening_gross = 1000
+        report.action_load_payroll()
+        self.assertEqual(report.line_ids.source_gross, 1000)
+
+    def test_historical_certificate_currency_is_not_relabelled(self):
+        report, run, payroll = self.ready()
+        self.env.company.currency_id = self.env.ref('base.USD')
+        self.assertEqual(report.currency_id.name, 'TTD')
+        self.assertEqual(report.line_ids.currency_id.name, 'TTD')
+        with self.assertRaises(UserError): report.action_print_pdfs()
+
     def test_http_downloads_are_real_pdf_files(self):
         report, run, payroll = self.ready()
         reader = new_test_user(self.env, login='td4_download_reader', password='report-test',
