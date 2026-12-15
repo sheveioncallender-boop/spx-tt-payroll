@@ -109,6 +109,13 @@ class NISReporting(models.TransientModel):
             rows.append(row)
         if not rows:
             check('', '', _('No verified contribution rows match this month. This is not evidence of a nil return.'))
+        registrations = defaultdict(list)
+        for row in rows:
+            if row['identity'].get('nis'):
+                registrations[row['identity']['nis']].append(row['employee'])
+        for names in registrations.values():
+            if len(names) > 1:
+                check(', '.join(names), '', _('The same NIS number is assigned to different employees. Verify their registration records.'))
         if unresolved:
             check('', '', _('Totals below include verified allocations only. Unallocated payroll amounts may cover other contribution months and are listed separately.'))
         filtered = bool(self.run_ids or self.employee_id or self.department_id or self.pay_frequency_id

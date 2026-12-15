@@ -115,6 +115,8 @@ class TestNISReporting(HttpCase):
             self.allocation(line).action_confirm()
             self.allocation(line,reporting_name='Corrected Reporting Name',reference='QA-REVISION').action_confirm()
         self.assertEqual(len(line.nis_allocation_ids),2)
+        self.assertIn('Corrected Reporting Name',line.nis_allocation_ids[0].summary_html)
+        self.assertIn('244.00',line.nis_allocation_ids[0].summary_html)
         self.assertEqual(self.wizard()._report_data()['rows'][0]['identity']['name'],'Corrected Reporting Name')
         self.assertEqual(line.read(['write_date','gross_pay','net_pay','locked_identity','locked_summary']),before)
         self.assertTrue(run.change_ids.filtered(lambda c:c.description=='NIS reporting allocation verified'))
@@ -253,3 +255,18 @@ class TestNISReporting(HttpCase):
         self.assertIn('17,568.00',pages[1].extract_text())
         data['rows'][0]['identity']=dict(data['rows'][0]['identity'],name='Long Registered Name '*100)
         with self.assertRaises(ValueError):render_ni184(template,data,employer,'QA Tester','2026-12-14')
+
+    def test_duplicate_registration_blocks_company_form(self):
+        self.regular()
+        self.employee=self.env['hr.employee'].create({
+            'name':'Different NIS Employee', 'tt_nis_reporting_name':'Another Registered Name',
+            'birthday':'1980-01-01','contract_date_start':'2026-01-01',
+            'company_id':self.env.company.id, 'tt_payroll_status':'active',
+            'tt_pay_type':'monthly', 'tt_monthly_salary':9500,
+            'tt_pay_frequency_id':self.env.ref('spx_tt_payroll.pay_frequency_monthly').id,
+            'tt_payment_method':'cash','tt_bir_number':'0001234568','tt_nis_number':'012345678'})
+        self.regular()
+        data=self.wizard()._report_data()
+        self.assertEqual(len(data['rows']),2)
+        self.assertFalse(data['ready'])
+        self.assertTrue(any('same NIS number' in row['message'] for row in data['checks']))

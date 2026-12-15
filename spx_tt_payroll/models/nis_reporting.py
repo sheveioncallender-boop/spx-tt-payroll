@@ -28,6 +28,13 @@ class NISAllocation(models.Model):
     confirmed_by = fields.Many2one('res.users', required=True, ondelete='restrict')
     confirmed_at = fields.Datetime(required=True)
     snapshot = fields.Json(required=True)
+    summary_html = fields.Html(compute='_compute_summary_html', string='Verified Details')
+
+    @api.depends('snapshot')
+    def _compute_summary_html(self):
+        for record in self:
+            record.summary_html = self.env['ir.qweb']._render(
+                'spx_tt_payroll.nis_allocation_history_content', {'saved': record.snapshot or {}})
 
     @api.model_create_multi
     def create(self, values):

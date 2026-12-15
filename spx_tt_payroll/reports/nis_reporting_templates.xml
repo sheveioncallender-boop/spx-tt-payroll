@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <template id="nis_allocation_history_content">
+        <t t-set="identity" t-value="saved.get('identity', {})"/>
+        <p><strong t-out="identity.get('name', '')"/> · NIS <span t-out="identity.get('nis', '')"/></p>
+        <p>Date of birth: <span t-out="identity.get('birth', '')"/> · Employed: <span t-out="identity.get('employed', '')"/> · Last worked: <span t-out="identity.get('last_worked') or 'Not recorded'"/></p>
+        <table class="table table-sm"><thead><tr><th>Contribution Monday</th><th>Employee NIS</th><th>Employer NIS</th><th>Salary Allocation</th></tr></thead><tbody>
+            <tr t-foreach="saved.get('weeks', [])" t-as="week"><td t-out="week['monday']"/><td t-foreach="['employee','employer','salary']" t-as="key" t-out="'{:,.2f}'.format(week[key])"/></tr>
+        </tbody></table>
+        <p>Verified reporting evidence. Payroll and payslip values remain unchanged.</p>
+    </template>
     <template id="nis_reporting_content">
         <div class="tt-report" style="font-family:Arial,sans-serif;color:#263b43;">
             <style>
