@@ -169,7 +169,7 @@ class TestEarningsHistory(HttpCase):
                 patch.object(type(line), '_get_ytd_values', side_effect=AssertionError('Report read live YTD')):
             wizard.action_preview()
             wizard.action_export_xlsx()
-            action = wizard.action_print_pdf()
+            action = wizard.with_context(discard_logo_check=True).action_print_pdf()
             self.assertEqual(action['report_name'], 'spx_tt_payroll.report_payroll_register')
             report = self.env['ir.actions.report'].with_context(force_report_rendering=True)
             pdf, kind = report._render_qweb_pdf('spx_tt_payroll.action_report_payroll_register', wizard.ids)
