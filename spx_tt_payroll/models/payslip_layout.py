@@ -64,11 +64,40 @@ class PayslipPrintLayout(models.Model):
     def _get_payslip_report_values(self):
         values = super()._get_payslip_report_values()
         widths = {'wages': 92, 'additions': 190, 'taxes': 190, 'deductions': 190, 'loans': 115}
-        chunks = {key: paginate_items(values[key], width) for key, width in widths.items()}
-        count = max(map(len, chunks.values()))
-        values['print_pages'] = [{key: {'rows': chunks[key][index] if index < len(chunks[key]) else [],
-            'finished': index == len(chunks[key]) - 1,
-            'present': index < len(chunks[key])} for key in chunks} for index in range(count)]
+        # Share the vertical space across paired sections. Continuation pages
+        # omit the overview and can carry more detail, without shrinking type.
+        pending = {key: [dict(row) for chunk in paginate_items(values[key], width, budget=100000)
+                         for row in chunk] for key, width in widths.items()}
+        groups = (('wages',), ('additions', 'taxes'), ('deductions', 'loans'))
+        pages = []
+        while not pages or any(pending.values()):
+            demands = [max(sum(len(row['lines']) + 1 for row in pending[key])
+                           for key in group) for group in groups]
+            budgets = [min(2, demand) for demand in demands]
+            remaining = (12 if not pages else 22) - sum(budgets)
+            while remaining and any(b < d for b, d in zip(budgets, demands)):
+                for i, demand in enumerate(demands):
+                    if remaining and budgets[i] < demand:
+                        budgets[i] += 1
+                        remaining -= 1
+            page = {}
+            for group, budget in zip(groups, budgets):
+                for key in group:
+                    queue, rows, used = pending[key], [], 0
+                    present = bool(queue) or not pages
+                    while queue and budget - used >= 2:
+                        row = queue[0]
+                        count = min(len(row['lines']), budget - used - 1)
+                        lines = row['lines'][:count]
+                        row['lines'] = row['lines'][count:]
+                        rows.append({'item': row['item'], 'lines': lines,
+                                     'show_amount': not row['lines']})
+                        used += count + 1
+                        if not row['lines']:
+                            queue.pop(0)
+                    page[key] = {'rows': rows, 'finished': not queue, 'present': present}
+            pages.append(page)
+        values['print_pages'] = pages
         values['summary_labels'] = SUMMARY_LABELS
         values['print_dates'] = {key: self.run_id[key].strftime('%d %b %Y') if self.run_id[key] else '-'
                                  for key in ('payment_date', 'date_start', 'date_end')}

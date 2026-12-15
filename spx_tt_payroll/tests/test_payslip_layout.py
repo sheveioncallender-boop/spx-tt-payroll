@@ -92,4 +92,34 @@ class TestPayslipLayout(HttpCase):
         printed = ''.join(text for page in pages for row in page for text in row['lines'])
         self.assertEqual(printed.replace(' ', ''), (description + 'Ref: ' + item.reference).replace(' ', ''))
         self.assertTrue(all(sum(len(row['lines'])+1 for row in page) <= 10 for page in pages))
-        self.assertTrue(wrap_print_text(''))
+        self.assertTrue(wrap_print_text('', 92))
+
+    def test_filled_sections_and_long_identity_fit_numbered_pages(self):
+        self.employee.name = 'Payslip QA Alexandra Gabrielle Joseph-Campbell Long Name'
+        self.employee.job_title = 'Senior Operations and Customer Service Coordinator'
+        _, line = self.full_pay()
+        for group_index, ref in enumerate(('regular_hours', 'phone_allowance', 'other_deduction', 'loan')):
+            item = self.env.ref('spx_tt_payroll.pay_item_' + ref)
+            self.env['spx.tt.payroll.run.item'].create([{
+                'run_employee_id': line.id, 'pay_item_id': item.id,
+                'description': 'QA%d%02d Detailed payroll item with explanation' % (group_index, n),
+                'reference': 'TEST REFERENCE %02d' % n,
+                'calculation_method': 'manual', 'manual_amount': 1, 'source': 'manual',
+            } for n in range(7)])
+        payload = line._get_payslip_report_values()
+        pdf = self.pdf(line)
+        self.assertEqual(len(pdf.pages), len(payload['print_pages']))
+        text = '\n'.join(page.extract_text() for page in pdf.pages)
+        for group_index, ref in enumerate(('regular_hours', 'phone_allowance', 'other_deduction', 'loan')):
+            for n in range(7):
+                self.assertEqual(text.count('QA%d%02d' % (group_index, n)), 1)
+        for index, page in enumerate(pdf.pages, 1):
+            self.assertIn('Page %s of %s' % (index, len(pdf.pages)), page.extract_text())
+
+    def test_hourly_rate_and_hours_remain_visible(self):
+        self.employee.write({'tt_pay_type': 'hourly', 'tt_hourly_rate': 50})
+        _, line = self.full_pay()
+        pdf = self.pdf(line)
+        self.assertEqual(len(pdf.pages), 1)
+        self.assertIn('50.00', pdf.pages[0].extract_text())
+        self.assertIn('{:,.2f}'.format(line.scheduled_hours), pdf.pages[0].extract_text())

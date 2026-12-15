@@ -39,14 +39,14 @@
                 .tt-layout, .tt-layout > tbody, .tt-layout > tbody > tr, .tt-layout > tbody > tr > td { border: 0 !important; background: transparent; }
                 .tt-layout > tbody > tr > td { vertical-align: top; padding: 0; }
                 .tt-header { border-top: 4px solid #514a9d !important; margin-bottom: 12px; }
-                .tt-header > tbody > tr > td { padding-top: 12px; }
+                .tt-header > tbody > tr > td { padding-top: 8px; }
                 .tt-brand-logo { max-width: 100px; max-height: 58px; width: auto; height: auto; margin-bottom: 7px; }
                 .tt-company { font-size: 18pt; font-weight: bold; line-height: 1.15; word-wrap: break-word; overflow-wrap: break-word; }
                 .tt-document-title { color: #514a9d; font-size: 20pt; font-weight: bold; letter-spacing: 1px; }
                 .tt-header-right { text-align: right; width: 34%; }
                 .tt-small { font-size: 10pt; color: #596474; }
                 .tt-status { font-size: 10pt; font-weight: bold; margin: 5px 0; }
-                .tt-identity { background: #f5f6f8; border: 1px solid #d8dde5; padding: 11px 13px; margin-bottom: 12px; page-break-inside: avoid; }
+                .tt-identity { background: #f5f6f8; border: 1px solid #d8dde5; padding: 9px 13px; margin-bottom: 12px; page-break-inside: avoid; }
                 .tt-employee { font-size: 15pt; font-weight: bold; margin-bottom: 4px; word-wrap: break-word; overflow-wrap: break-word; }
                 .tt-identity .tt-layout td:last-child { text-align: right; width: 43%; }
                 .tt-overview { margin-bottom: 13px; border: 1px solid #c5ccd6; background: #fafbfc; page-break-inside: avoid; }
@@ -54,7 +54,7 @@
                 .tt-overview-label { display: block; color: #596474; font-size: 10pt; margin-bottom: 3px; }
                 .tt-overview-amount { font-size: 16pt; font-weight: bold; white-space: nowrap; }
                 .tt-net { color: #38316e; background: #efedf8; }
-                .tt-pair { margin-bottom: 12px; page-break-inside: avoid; }
+                .tt-pair { margin-bottom: 9px; page-break-inside: avoid; }
                 .tt-pair > tbody > tr > td:first-child { padding-right: 7px; width: 50%; }
                 .tt-pair > tbody > tr > td:last-child { padding-left: 7px; width: 50%; }
                 .tt-card { border: 1px solid #cbd2dd; page-break-inside: avoid; }
@@ -64,8 +64,8 @@
                 .tt-payment { border-left: 4px solid #625aa6; }
                 .tt-continuation { float: right; font-size: 9pt; font-weight: normal; }
                 .tt-detail { font-size: 11pt; }
-                .tt-detail th { text-align: left; font-size: 9pt; color: #596474; font-weight: normal; background: #fafbfc; padding: 5px 7px; border: 0; border-bottom: 1px solid #dce1e8; }
-                .tt-detail td { padding: 5px 7px; border: 0; border-bottom: 1px solid #e4e7ec; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; }
+                .tt-detail th { text-align: left; font-size: 9pt; color: #596474; font-weight: normal; background: #fafbfc; padding: 4px 7px; border: 0; border-bottom: 1px solid #dce1e8; }
+                .tt-detail td { padding: 4px 7px; border: 0; border-bottom: 1px solid #e4e7ec; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; }
                 .tt-detail tr:last-child td { border-bottom: 0; }
                 .tt-detail .tt-number { text-align: right; white-space: nowrap; }
                 .tt-description-line { display: block; }
@@ -73,7 +73,7 @@
                 .tt-empty { color: #657182; font-size: 10pt; }
                 .tt-summary { margin-top: 3px; page-break-inside: avoid; border: 1px solid #cbd2dd; }
                 .tt-summary th { padding: 6px 10px; font-size: 10pt; background: #f2f1f8; border: 0; border-bottom: 1px solid #cbd2dd; text-align: right; }
-                .tt-summary td { font-size: 11pt; padding: 4px 10px; border: 0; border-bottom: 1px solid #e4e7ec; text-align: right; white-space: nowrap; }
+                .tt-summary td { font-size: 11pt; padding: 3px 10px; border: 0; border-bottom: 1px solid #e4e7ec; text-align: right; white-space: nowrap; }
                 .tt-summary th:first-child, .tt-summary td:first-child { text-align: left; width: 44%; }
                 .tt-summary tr.tt-emphasis td { font-weight: bold; background: #f6f6fa; }
                 .tt-summary tr.tt-net-row td { color: #38316e; font-weight: bold; background: #efedf8; border-top: 1px solid #aaa2cb; }
