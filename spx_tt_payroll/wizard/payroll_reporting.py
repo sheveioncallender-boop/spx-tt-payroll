@@ -246,10 +246,13 @@ class PayrollReporting(models.TransientModel):
         workbook.close()
         return stream.getvalue()
 
+    def _export_prefix(self):
+        return 'TT_Payroll_Employee_Earnings_History' if self.report_kind == 'earnings_history' else 'TT_Payroll'
+
     def action_export_xlsx(self):
         data = self._report_data()
         self.write({'export_file': base64.b64encode(self._xlsx_bytes(data)),
-                    'export_filename': f'TT_Payroll_{self.date_from}_{self.date_to}.xlsx'})
+                    'export_filename': f'{self._export_prefix()}_{self.date_from}_{self.date_to}.xlsx'})
         return {'type': 'ir.actions.act_url', 'target': 'self',
                 'url': f'/web/content?model={self._name}&id={self.id}&field=export_file&filename_field=export_filename&download=true'}
 

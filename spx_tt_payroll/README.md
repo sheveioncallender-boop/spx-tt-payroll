@@ -7,9 +7,8 @@ Trinidad & Tobago Payroll provides a complete, easy-to-use attendance-first payr
 
 ## Current Version
 
-Version **19.0.1.9.5** preserves native Odoo attendance and leave processing,
-withholds additional bonus PAYE in the payment period, and allocates supplementary
-payments against their completed regular payroll. Install branch: **main**.
+Version **19.0.1.9.14** adds Employee Earnings History with Excel and PDF exports.
+It preserves native Odoo attendance, leave and payroll calculation workflows. Install branch: **main**.
 See [statutory validation and supported scenarios](../checks/STATUTORY_VALIDATION.md).
 
 Regular resident employment payroll for 2026 and 2027 has automated regression
@@ -186,3 +185,28 @@ Open **TT Payroll → Reporting**, or **Reports** on a payroll run. Choose pay d
 - Breakdown differences at currency precision are flagged; the report does not silently change payroll amounts to force reconciliation.
 
 These are management reports. NI184, PAYE/Health Surcharge submissions, TD4 and annual statutory reporting are a later reporting stage. Current report filters do not add opening YTD balances or turn a date-range register into a tax-year return.
+
+## v1.9.14 — Employee Earnings History
+
+Open **TT Payroll → Reporting**, select **Employee Earnings History**, set the
+pay-date range and choose **View Report**, **Print PDF**, or **Export Excel**.
+Leave Employee blank for all employees, or select one (including archived staff).
+Company, currency, department, payroll run, frequency and payroll-group filters
+use the existing reporting permissions. Approved and Paid is the default; Paid
+Only is available when only completed payments are wanted. Drafts are opt-in,
+clearly marked; cancelled payroll is excluded and held/excluded rows are listed
+outside totals.
+
+The PDF contains employee and monthly summaries, then chronological employee
+history with wages, additions, PAYE, employee NIS, Health Surcharge, other
+deductions, loans, gross and net pay, and selected-range employee totals.
+The Excel workbook has **Employee Summary**, **Earnings History**, **Monthly
+Summary**, and **Held and Excluded** sheets, numeric amounts, real date cells,
+filters and frozen headings. Detailed Excel history also includes saved hours,
+employer contributions, payroll cost and supplementary/correction references.
+
+Reports read saved payroll without recalculating or changing payment status.
+Names and departments retain their saved payroll identity; grouping uses employee
+records so name changes or identical names do not combine different people.
+Employee numbers are local to the report. Totals cover the selected pay dates,
+not lifetime or opening YTD balances, and currencies are never mixed or converted.

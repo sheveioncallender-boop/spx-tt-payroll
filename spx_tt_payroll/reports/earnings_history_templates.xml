@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="earnings_history_content">
+        <div class="tt-report tt-earnings-history" style="font-family:Arial,sans-serif;color:#263b43;">
+            <style>
+                .tt-earnings-history table { width:100%;border-collapse:collapse;table-layout:fixed;margin:10px 0 18px;font-size:10px; }
+                .tt-earnings-history th { background:#23434c;color:white;padding:7px 4px;text-align:right; }
+                .tt-earnings-history td { padding:7px 4px;border-bottom:1px solid #dde4e6;text-align:right;overflow-wrap:anywhere;word-wrap:break-word; }
+                .tt-earnings-history th:first-child,.tt-earnings-history td:first-child { text-align:left; }
+                .tt-earnings-history thead { display:table-header-group; }
+                .tt-earnings-history tr { page-break-inside:avoid; }
+                .tt-earnings-history .total { font-weight:bold;background:#edf3f3; }
+                .tt-earnings-history .muted { color:#52676f;font-size:10px; }
+                .tt-earnings-history .flag { color:#924608;font-weight:bold; }
+                .tt-earnings-history h2 { font-size:24px;margin:0 0 6px; }
+                .tt-earnings-history h3 { font-size:16px;margin:12px 0 5px; }
+                .tt-earnings-history .report-meta { font-size:11px;margin:5px 0; }
+                .tt-earnings-history .employee-heading th { background:#edf3f3;color:#23434c;text-align:left;font-size:13px; }
+                @media print { .tt-earnings-history .employee-history { page-break-before:always; } }
+            </style>
+            <h2 t-out="report['title']"/>
+            <strong t-out="report['company'].name"/>
+            <p class="report-meta" t-out="report['filters']"/>
+            <p class="muted">Generated <span t-out="report['generated_at']"/> · All amounts in <span t-out="report['currency'].name"/> (<span t-out="report['currency'].symbol"/>).</p>
+            <p t-if="report['is_draft']" class="flag">DRAFT INCLUDED — working figures, not final payroll.</p>
+            <p t-if="report['mismatch_count']" class="flag"><span t-out="report['mismatch_count']"/> calculation(s) have a breakdown difference. Review before using these totals.</p>
+            <p class="report-meta"><strong t-out="report['totals']['employees']"/> employee(s) · <strong t-out="report['totals']['calculations']"/> included calculation(s) · <strong t-out="len(report['omitted'])"/> held/excluded calculation(s)</p>
+            <p class="muted">Totals cover the selected pay dates and filters only; opening balances and payroll outside this range are not included. Approved payroll is not necessarily paid. Held/excluded calculations are outside totals.</p>
+            <h3>Employee Summary</h3>
+            <table>
+                <thead><tr><th style="width:28%">Employee</th><th>Calculations</th><th>Gross Pay</th><th>Total Deductions</th><th>Net Pay</th><th>Employer Contributions</th><th>Payroll Cost</th></tr></thead>
+                <tbody>
+                    <tr t-foreach="report['employees']" t-as="employee">
+                        <td><strong><span t-out="employee['number']"/>. <span t-out="employee['employee']"/></strong><br/><span class="muted" t-out="employee['departments']"/></td>
+                        <td t-out="employee['totals']['calculations']"/>
+                        <td t-foreach="['gross','deductions','net','employer','cost']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="employee['totals'][key]"/></t></td>
+                    </tr>
+                    <tr class="total"><td>Report total</td><td t-out="report['totals']['calculations']"/><td t-foreach="['gross','deductions','net','employer','cost']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="report['totals'][key]"/></t></td></tr>
+                </tbody>
+            </table>
+            <h3>Monthly Summary — by pay date</h3>
+            <table>
+                <thead><tr><th style="width:28%">Pay Month</th><th>Employees</th><th>Gross Pay</th><th>Total Deductions</th><th>Net Pay</th><th>Employer Contributions</th><th>Payroll Cost</th></tr></thead>
+                <tbody><tr t-foreach="report['months']" t-as="month"><td t-out="month['month']"/><td t-out="month['totals']['employees']"/><td t-foreach="['gross','deductions','net','employer','cost']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="month['totals'][key]"/></t></td></tr></tbody>
+            </table>
+            <p class="muted">Employee numbers identify people within this report only. Names and departments come from saved payroll records. Payroll cost = gross pay + employer contributions.</p>
+            <div class="employee-history" t-foreach="report['employees']" t-as="employee">
+                <table>
+                    <colgroup><col style="width:25%"/><col span="10" style="width:7.5%"/></colgroup>
+                    <thead>
+                        <tr class="employee-heading"><th colspan="11"><span t-out="employee['number']"/>. <span t-out="employee['employee']"/> — Earnings History<br/><span class="muted"><span t-out="report['company'].name"/> · <span t-out="report['filters']"/></span><br/><span t-if="report['is_draft']" class="flag">DRAFT INCLUDED — NOT FINAL</span></th></tr>
+                        <tr><th style="width:25%">Pay Date / Payroll / Period</th><th>Wages</th><th>Additions</th><th>Gross</th><th>PAYE</th><th>Employee<br/>NIS</th><th>Health<br/>Surcharge</th><th>Other<br/>Deductions</th><th>Loans</th><th>Total<br/>Deductions</th><th>Net Pay</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="employee['rows']" t-as="row">
+                            <td><strong t-out="row['pay_date']"/> · <span t-out="row['run']"/><br/>
+                                <span class="muted"><span t-out="row['period_from']"/> to <span t-out="row['period_to']"/><br/><span t-out="row['status']"/> · <span t-out="row['frequency']"/><br/><span t-out="row['employee']"/> · <span t-out="row['department']"/></span>
+                                <t t-if="row['regular_run']"><br/><span class="muted">Additional payment for <span t-out="row['regular_run']"/></span></t>
+                                <t t-if="row['correction_of']"><br/><span class="muted">Corrects <span t-out="row['correction_of']"/></span></t>
+                                <t t-if="row['determination']"><br/><span class="muted">Statutory reference: <span t-out="row['determination']"/></span></t>
+                                <span t-if="row['is_draft']" class="flag"> DRAFT</span><span t-if="not row['reconciles']" class="flag"> Review breakdown</span>
+                            </td>
+                            <td t-foreach="['wages','additions','gross','paye','nis','hs','other','loans','deductions','net']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="row[key]"/></t></td>
+                        </tr>
+                        <tr class="total"><td>Employee total — selected range</td><td t-foreach="['wages','additions','gross','paye','nis','hs','other','loans','deductions','net']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="employee['totals'][key]"/></t></td></tr>
+                    </tbody>
+                </table>
+                <p class="muted">Employer NIS: <t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="employee['totals']['employer_nis']"/></t> · Other employer contributions: <t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="employee['totals']['employer_other']"/></t> · Payroll cost: <t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="employee['totals']['cost']"/></t></p>
+            </div>
+            <t t-if="report['omitted']"><h3>Held / Excluded — outside totals</h3><table><thead><tr><th>Employee</th><th>Department</th><th>Pay Date</th><th>Payroll</th><th>Reason Outside Totals</th></tr></thead><tbody><tr t-foreach="report['omitted']" t-as="row"><td t-out="row['employee']"/><td t-out="row['department']"/><td t-out="row['pay_date']"/><td t-out="row['run']"/><td t-out="row['review']"/></tr></tbody></table></t>
+            <p class="muted">Confidential · TT Payroll · Developed by Spxcorp Limited.</p>
+        </div>
+    </template>
+</odoo>

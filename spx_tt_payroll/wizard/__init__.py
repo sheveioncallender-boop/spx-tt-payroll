@@ -14,3 +14,5 @@ from . import td4_reporting
 from . import nis_summary
 
 from . import td4_allocation
+
+from . import earnings_history
