@@ -7,6 +7,7 @@ from odoo.tests import tagged
 from odoo.tests.common import HttpCase
 from odoo.tools.pdf import PdfReader
 from . import test_calculation_fixes as calculations
+from ..models.calculation_security import INTERNAL
 from ..models.payslip_layout import paginate_items, wrap_print_text
 
 
@@ -43,13 +44,15 @@ class TestPayslipLayout(HttpCase):
         with patch.object(type(line), '_calculate_statutory_items', side_effect=AssertionError('Printing recalculated payroll')):
             pdf = self.pdf(line)
         self.assertEqual(len(pdf.pages), 1)
-        text = pdf.pages[0].extract_text()
+        text = ' '.join(pdf.pages[0].extract_text().split())
         self.assertIn('Approved - unpaid', text)
         self.assertIn('9,500.00', text)
         self.assertIn('31 Jan 2026', text)
         self.assertIn('Page 1 of 1', text)
         report = self.env.ref('spx_tt_payroll.action_report_tt_payroll_payslip_pdf')
         content, _ = report._render_qweb_html(report, line.ids)
+        bodies, *_ = report._prepare_html(content, report_model=line._name)
+        self.assertIn('.tt-document-title', bodies[0])
         tree = lxml_html.fromstring(content)
         wage_row = tree.xpath('//div[contains(@class,"tt-card")][1]//tbody/tr')[0]
         cells = wage_row.xpath('./td')
@@ -64,8 +67,8 @@ class TestPayslipLayout(HttpCase):
         pdf = self.pdf(first | second)
         self.assertEqual(len(pdf.pages), 2)
         for page in pdf.pages:
-            self.assertIn('Page 1 of 1', page.extract_text())
-            self.assertIn('DRAFT', page.extract_text())
+            self.assertIn('Page 1 of 1', ' '.join(page.extract_text().split()))
+            self.assertIn('DRAFT', ' '.join(page.extract_text().split()))
 
     def test_many_lines_continue_without_omission(self):
         _, line = self.full_pay()
@@ -81,7 +84,7 @@ class TestPayslipLayout(HttpCase):
             self.assertEqual(text.count('QAITEM%03d' % n), 1)
         self.assertEqual(text.count('Current / Year-to-date Summary'), 1)
         for index, page in enumerate(pdf.pages, 1):
-            self.assertIn('Page %s of %s' % (index, len(pdf.pages)), page.extract_text())
+            self.assertIn('Page %s of %s' % (index, len(pdf.pages)), ' '.join(page.extract_text().split()))
 
     def test_long_description_is_complete_and_amount_prints_once(self):
         description = 'Long reference ' + 'W' * 450
@@ -100,7 +103,9 @@ class TestPayslipLayout(HttpCase):
         _, line = self.full_pay()
         for group_index, ref in enumerate(('regular_hours', 'phone_allowance', 'other_deduction', 'loan')):
             item = self.env.ref('spx_tt_payroll.pay_item_' + ref)
-            self.env['spx.tt.payroll.run.item'].create([{
+            # Synthetic generated wages exercise the layout without exposing
+            # an edit path for automatic wages in the actual application.
+            self.env['spx.tt.payroll.run.item'].with_context(tt_payroll_internal_write=INTERNAL).create([{
                 'run_employee_id': line.id, 'pay_item_id': item.id,
                 'description': 'QA%d%02d Detailed payroll item with explanation' % (group_index, n),
                 'reference': 'TEST REFERENCE %02d' % n,
@@ -114,7 +119,7 @@ class TestPayslipLayout(HttpCase):
             for n in range(7):
                 self.assertEqual(text.count('QA%d%02d' % (group_index, n)), 1)
         for index, page in enumerate(pdf.pages, 1):
-            self.assertIn('Page %s of %s' % (index, len(pdf.pages)), page.extract_text())
+            self.assertIn('Page %s of %s' % (index, len(pdf.pages)), ' '.join(page.extract_text().split()))
 
     def test_hourly_rate_and_hours_remain_visible(self):
         self.employee.write({'tt_pay_type': 'hourly', 'tt_hourly_rate': 50})
