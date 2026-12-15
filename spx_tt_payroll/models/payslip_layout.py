@@ -33,8 +33,8 @@ def wrap_print_text(value, width, size=11):
     return result or ['']
 
 
-def paginate_items(items, width, budget=8):
-    """Each section has eight line/padding units per page. Never drop text.
+def paginate_items(items, width, budget=10):
+    """Each section has ten line/padding units per page. Never drop text.
 
     Long descriptions continue onto another page, with the monetary value
     printed once, on the final fragment. Section totals likewise appear once.

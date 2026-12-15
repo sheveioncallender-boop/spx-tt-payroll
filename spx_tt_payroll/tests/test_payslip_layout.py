@@ -91,5 +91,5 @@ class TestPayslipLayout(HttpCase):
         self.assertEqual(sum(row['show_amount'] for page in pages for row in page), 1)
         printed = ''.join(text for page in pages for row in page for text in row['lines'])
         self.assertEqual(printed.replace(' ', ''), (description + 'Ref: ' + item.reference).replace(' ', ''))
-        self.assertTrue(all(sum(len(row['lines'])+1 for row in page) <= 8 for page in pages))
+        self.assertTrue(all(sum(len(row['lines'])+1 for row in page) <= 10 for page in pages))
         self.assertTrue(wrap_print_text(''))

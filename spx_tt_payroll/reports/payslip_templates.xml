@@ -26,6 +26,11 @@
     </template>
     <template id="report_tt_payroll_payslip">
         <t t-call="web.html_container">
+
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="payload" t-value="doc._get_payslip_report_values()"/>
+                <t t-set="currency_symbol" t-value="doc.currency_id.symbol or 'TT$'"/>
+                <div class="article" t-att-data-oe-model="doc._name" t-att-data-oe-id="doc.id" t-att-data-oe-lang="doc.env.context.get('lang')">
             <style>
                 .tt-payslip-page { font-family: Arial, Helvetica, sans-serif; font-size: 12pt; line-height: 1.25; color: #202a38; padding: 0; position: relative; page-break-after: always; }
                 .article:last-child .tt-payslip-page:last-child { page-break-after: auto; }
@@ -36,13 +41,13 @@
                 .tt-header { border-top: 4px solid #514a9d !important; margin-bottom: 12px; }
                 .tt-header > tbody > tr > td { padding-top: 12px; }
                 .tt-brand-logo { max-width: 100px; max-height: 58px; width: auto; height: auto; margin-bottom: 7px; }
-                .tt-company { font-size: 18pt; font-weight: bold; line-height: 1.15; overflow-wrap: break-word; }
+                .tt-company { font-size: 18pt; font-weight: bold; line-height: 1.15; word-wrap: break-word; overflow-wrap: break-word; }
                 .tt-document-title { color: #514a9d; font-size: 20pt; font-weight: bold; letter-spacing: 1px; }
                 .tt-header-right { text-align: right; width: 34%; }
                 .tt-small { font-size: 10pt; color: #596474; }
                 .tt-status { font-size: 10pt; font-weight: bold; margin: 5px 0; }
                 .tt-identity { background: #f5f6f8; border: 1px solid #d8dde5; padding: 11px 13px; margin-bottom: 12px; page-break-inside: avoid; }
-                .tt-employee { font-size: 15pt; font-weight: bold; margin-bottom: 4px; overflow-wrap: break-word; }
+                .tt-employee { font-size: 15pt; font-weight: bold; margin-bottom: 4px; word-wrap: break-word; overflow-wrap: break-word; }
                 .tt-identity .tt-layout td:last-child { text-align: right; width: 43%; }
                 .tt-overview { margin-bottom: 13px; border: 1px solid #c5ccd6; background: #fafbfc; page-break-inside: avoid; }
                 .tt-overview td { padding: 9px 12px; border: 0; width: 33.333%; }
@@ -60,7 +65,7 @@
                 .tt-continuation { float: right; font-size: 9pt; font-weight: normal; }
                 .tt-detail { font-size: 11pt; }
                 .tt-detail th { text-align: left; font-size: 9pt; color: #596474; font-weight: normal; background: #fafbfc; padding: 5px 7px; border: 0; border-bottom: 1px solid #dce1e8; }
-                .tt-detail td { padding: 5px 7px; border: 0; border-bottom: 1px solid #e4e7ec; vertical-align: top; overflow-wrap: break-word; }
+                .tt-detail td { padding: 5px 7px; border: 0; border-bottom: 1px solid #e4e7ec; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; }
                 .tt-detail tr:last-child td { border-bottom: 0; }
                 .tt-detail .tt-number { text-align: right; white-space: nowrap; }
                 .tt-description-line { display: block; }
@@ -77,10 +82,6 @@
                 .tt-draft-watermark { position: absolute; top: 40%; left: 20%; color: #eceaf4; font-size: 72pt; font-weight: bold; -webkit-transform: rotate(-25deg); transform: rotate(-25deg); z-index: 0; }
                 .tt-content { position: relative; z-index: 1; }
             </style>
-            <t t-foreach="docs" t-as="doc">
-                <t t-set="payload" t-value="doc._get_payslip_report_values()"/>
-                <t t-set="currency_symbol" t-value="doc.currency_id.symbol or 'TT$'"/>
-                <div class="article" t-att-data-oe-model="doc._name" t-att-data-oe-id="doc.id" t-att-data-oe-lang="doc.env.context.get('lang')">
                     <t t-foreach="payload['print_pages']" t-as="page">
                         <div class="page tt-payslip-page">
                             <div t-if="payload['is_draft']" class="tt-draft-watermark">DRAFT</div>
@@ -101,7 +102,7 @@
                                 <table class="tt-layout tt-pair"><tr><td>
                                     <t t-call="spx_tt_payroll.payslip_detail_section"><t t-set="key" t-value="'wages'"/><t t-set="section" t-value="page[key]"/><t t-set="title" t-value="'Hours / Wages'"/><t t-set="tone" t-value="'tt-earnings'"/><t t-set="empty_label" t-value="'No wage lines'"/><t t-set="total" t-value="payload['wage_total']"/></t>
                                 </td><td>
-                                    <div t-if="page_index == 0" class="tt-card"><div class="tt-section-title tt-payment">Bank Transfers / Payment</div><table class="tt-detail"><colgroup><col style="width:48%;"/><col style="width:22%;"/><col style="width:30%;"/></colgroup><thead><tr><th>Bank / method</th><th>Account</th><th class="tt-number">Amount</th></tr></thead><tbody><tr><td><span t-esc="doc.bank_name if doc.payment_method == 'bank' and doc.bank_name else payload['payment_label']"/></td><td t-esc="payload['masked_account'] or '-'"/><td class="tt-number" t-esc="'{:,.2f}'.format(doc.net_pay)"/></tr></tbody></table><div class="tt-small" style="padding:7px 9px;"><span t-esc="payload['payment_label']"/> | <span t-esc="payload['payment_state']"/></div></div>
+                                    <div t-if="page_index == 0" class="tt-card"><div class="tt-section-title tt-payment">Bank Transfers / Payment</div><table class="tt-detail"><colgroup><col style="width:48%;"/><col style="width:22%;"/><col style="width:30%;"/></colgroup><thead><tr><th>Bank / method</th><th>Account</th><th class="tt-number">Amount</th></tr></thead><tbody><tr><td><span t-esc="doc.bank_name if doc.payment_method == 'bank' and doc.bank_name else payload['payment_label']"/></td><td t-esc="('****' + payload['masked_account'][-4:]) if payload['masked_account'] else '-'"/><td class="tt-number" t-esc="'{:,.2f}'.format(doc.net_pay)"/></tr></tbody></table><div class="tt-small" style="padding:7px 9px;"><span t-esc="payload['payment_label']"/> | <span t-esc="payload['payment_state']"/></div></div>
                                 </td></tr></table>
                                 <table class="tt-layout tt-pair"><tr><td>
                                     <t t-call="spx_tt_payroll.payslip_detail_section"><t t-set="key" t-value="'additions'"/><t t-set="section" t-value="page[key]"/><t t-set="title" t-value="'Additions'"/><t t-set="tone" t-value="'tt-earnings'"/><t t-set="empty_label" t-value="'No additions'"/><t t-set="total" t-value="payload['addition_total']"/></t>
