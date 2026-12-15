@@ -25,3 +25,4 @@ from . import nis_reporting
 from . import td4_return
 
 from . import nis_summary
+from . import payslip_layout
