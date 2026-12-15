@@ -1,11 +1,14 @@
 """NI184 contribution-month preparation from frozen or verified allocations."""
 from collections import defaultdict
+import base64
 from io import BytesIO
 import xlsxwriter
 
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import file_open
 from ..models.calculation_math import monday_dates
+from ..reports.ni184_pdf import render_ni184
 
 
 class NISReporting(models.TransientModel):
@@ -68,7 +71,7 @@ class NISReporting(models.TransientModel):
                 start, end = line._nis_reporting_bounds()
                 if not any(start <= fields.Date.to_date(day) <= end for day in dates):
                     continue
-                unresolved.append(dict(employee_name=name, run=line.run_id.name, calculation=line.id,
+                unresolved.append(dict(employee=name, run=line.run_id.name, calculation=line.id,
                     employee_nis=sum(i.amount for i in line.item_line_ids if i.statutory_code == 'employee_nis'),
                     employer_nis=sum(i.amount for i in line.item_line_ids if i.statutory_code == 'employer_nis')))
                 check(name, line.run_id.name, saved.get('reason') or _('Weekly NIS allocation was not saved. A Payroll Manager must verify it from the original records.'))
@@ -101,7 +104,7 @@ class NISReporting(models.TransientModel):
                        employee_nis=self.currency_id.round(sum(e['employee'] for e in entries)),
                        employer_nis=self.currency_id.round(sum(e['employer'] for e in entries)),
                        total=self.currency_id.round(sum(amounts)))
-            if any(value < 0 for value in amounts) or row['salary'] < 0:
+            if any(e[key] < 0 for e in entries for key in ('employee', 'employer', 'salary')):
                 check(row['employee'], '', _('Negative corrections require reconciliation with NIB before submission.'))
             rows.append(row)
         if not rows:
@@ -146,7 +149,7 @@ class NISReporting(models.TransientModel):
             for index,row in enumerate(rows,6):
                 for col,(key,label) in enumerate(columns):
                     value=row.get(key,'')
-                    ws.write(index,col,value,money if isinstance(value,float) else wrap)
+                    ws.write(index,col,value,money if isinstance(value,(int,float)) and not isinstance(value,bool) else wrap)
             if rows: ws.autofilter(5,0,5+len(rows),len(columns)-1)
             ws.freeze_panes(6,2)
             ws.set_landscape(); ws.fit_to_pages(1,0); ws.repeat_rows(0,5)
@@ -166,9 +169,43 @@ class NISReporting(models.TransientModel):
         sheet('Contribution Detail',[('employee_name','Employee'),('run','Payroll'),('pay_date','Payment Date'),('status','Payroll Status'),
               ('monday','Contribution Monday'),('employee','Employee NIS'),('employer','Employer NIS'),
               ('salary','Salary Allocation'),('treatment','Treatment'),('correction','Corrects Payroll')],
-              [dict(e, employee_name=e['identity'].get('name') or '') for e in data['details']])
+              [dict(e, employee_name=e['identity'].get('name') or e['employee_name']) for e in data['details']])
         sheet('Checks',[('employee','Employee'),('run','Payroll'),('message','Check')],data['checks'])
         sheet('Unallocated Payrolls',[('employee','Employee'),('run','Payroll'),('employee_nis','Employee NIS — whole payroll'),
               ('employer_nis','Employer NIS — whole payroll')],data['unresolved'])
         book.close()
         return out.getvalue()
+
+    def action_print_ni184(self):
+        self.ensure_one()
+        if self.report_kind != 'nis':
+            raise UserError(_('Select NIS / NI184 Contribution Report.'))
+        data = self._report_data()
+        if data['checks']:
+            raise UserError(_('Resolve the report checks before printing NI184. View Report shows the items to correct.'))
+        company = self.company_id
+        registration = (company.tt_nis_employer_number or '').strip()
+        centre = (company.tt_nis_service_centre or '').strip()
+        phone = ''.join(c for c in (company.phone or '') if c.isascii() and c.isdigit())
+        if len(phone) == 11 and phone.startswith('1868'):
+            phone = phone[4:]
+        elif len(phone) == 10 and phone.startswith('868'):
+            phone = phone[3:]
+        if (len(registration) != 6 or not registration.isascii() or not registration.isdigit()
+                or not centre or len(centre) > 6 or not centre.isascii() or not centre.isalnum()
+                or len(phone) != 7 or not company.street or not company.city):
+            raise UserError(_('Check the six-digit employer NIS number and service centre code in TT Payroll Settings, and the company address and Trinidad and Tobago telephone number in Odoo company settings.'))
+        employer = dict(name=company.name, registration=registration, centre=centre, phone=phone,
+                        address1=', '.join(filter(None, [company.street, company.street2])),
+                        address2=', '.join(filter(None, [company.city, company.state_id.name, company.country_id.name])))
+        with file_open('spx_tt_payroll/reports/forms/ni184.pdf.b64', 'rb') as source:
+            template = base64.b64decode(source.read())
+        try:
+            pdf = render_ni184(template, data, employer, self.env.user.name,
+                               fields.Date.context_today(self.with_context(tz='America/Port_of_Spain')))
+        except (ValueError, UnicodeEncodeError) as error:
+            raise UserError(_('A name, address or amount cannot fit the printed NI184. Use the Excel preparation report to complete the NIB form without shortening registered names.')) from error
+        self.write({'export_file': base64.b64encode(pdf),
+                    'export_filename': f'NI184_{self.date_from}_{self.date_to}.pdf'})
+        return {'type': 'ir.actions.act_url', 'target': 'self',
+                'url': f'/web/content?model={self._name}&id={self.id}&field=export_file&filename_field=export_filename&download=true'}

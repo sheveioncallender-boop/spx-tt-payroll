@@ -6,7 +6,12 @@ from zipfile import ZipFile
 from odoo.tests import tagged
 from odoo.tests.common import HttpCase, new_test_user
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import file_open
+from odoo.tools.pdf import PdfReader
 from . import test_supplement as supplements
+from . import test_statutory_resolution as coverage
+from . import test_statutory_validation as statutory
+from ..reports.ni184_pdf import render_ni184
 
 
 @tagged('post_install', '-at_install')
@@ -14,6 +19,9 @@ class TestNISReporting(HttpCase):
     regular = supplements.TestPayrollSupplement.regular
     supplement = supplements.TestPayrollSupplement.supplement
     complete = supplements.TestPayrollSupplement.complete
+    profile = statutory.TestStatutoryValidation.profile
+    treatment = coverage.TestStatutoryResolution.treatment
+    direction = coverage.TestStatutoryResolution.direction
 
     @classmethod
     def setUpClass(cls):
@@ -95,6 +103,12 @@ class TestNISReporting(HttpCase):
             run,line=self.regular()
         data=self.wizard()._report_data()
         self.assertEqual(len(data['unresolved']),1)
+        report = self.wizard()
+        report.action_preview()
+        self.assertIn('NIS Report QA', report.preview_html)
+        report.action_export_xlsx()
+        with ZipFile(BytesIO(base64.b64decode(report.export_file))) as archive:
+            self.assertIn('NIS Report QA', archive.read('xl/sharedStrings.xml').decode())
         self.assertEqual(data['totals']['total'],0)
         before=line.read(['write_date','gross_pay','net_pay','locked_identity','locked_summary'])
         with patch.object(type(line),'_calculate_statutory_items',side_effect=AssertionError('Recalculation')):
@@ -130,6 +144,10 @@ class TestNISReporting(HttpCase):
         bad.week_ids[0].monday='2026-01-12'
         with self.assertRaises(ValidationError): bad.action_confirm()
         bad.week_ids[0].monday='2026-02-02'
+        with self.assertRaises(ValidationError): bad.action_confirm()
+        bad.week_ids[0].monday='2026-01-05'
+        bad.week_ids[0].employee=-122
+        bad.week_ids[1].employee=366
         with self.assertRaises(ValidationError): bad.action_confirm()
 
     def test_no_report_allocation_privilege_for_payroll_reader(self):
@@ -167,3 +185,71 @@ class TestNISReporting(HttpCase):
         pdf,_=self.env['ir.actions.report'].with_context(force_report_rendering=True)._render_qweb_pdf(
             'spx_tt_payroll.action_report_payroll_register',wizard.ids)
         self.assertTrue(pdf.startswith(b'%PDF'))
+
+    def test_benefit_credits_are_zero_weeks_not_redistributed(self):
+        self.treatment('benefit_credit',start='2026-01-12',end='2026-01-25')
+        self.regular()
+        data = self.wizard()._report_data()
+        self.assertEqual(data['rows'][0]['weeks'], [366,0,0,366])
+        self.assertEqual(data['totals']['employee_nis'],244)
+        self.assertEqual(data['totals']['employer_nis'],488)
+
+    def test_correction_reports_original_month_and_blocks_negative_form(self):
+        run,original = self.regular()
+        run.action_mark_paid()
+        february,_ = self.regular(start='2026-02-01',end='2026-02-28')
+        correction,line,_ = self.supplement(february,0)
+        self.direction(line, correction_of_id=original.id, paye=0,
+                       employee_nis=-122, employer_nis=-244, health_surcharge=0).action_apply()
+        self.complete(correction,line)
+        self.assertFalse(line._nis_reporting_data()['complete'])
+        self.allocation(line,[dict(monday='2026-01-05',employee=-122,employer=-244,salary=0)]).action_confirm()
+        report=self.wizard()
+        data=report._report_data()
+        self.assertEqual(data['rows'][0]['weeks'],[0,366,366,366])
+        self.assertEqual(data['totals']['total'],1098)
+        self.assertTrue(any('Negative corrections' in row['message'] for row in data['checks']))
+        with self.assertRaises(UserError): report.action_print_ni184()
+
+    def test_class_z_starts_on_the_correct_contribution_week(self):
+        self.employee.birthday='1961-01-19'
+        self.regular()
+        data=self.wizard()._report_data()
+        self.assertEqual(data['rows'][0]['weeks'],[366,366,18.30,18.30])
+        self.assertEqual(data['totals']['employee_nis'],244)
+        self.assertAlmostEqual(data['totals']['employer_nis'],524.60,places=2)
+
+    def test_official_form_requires_complete_scope_and_company_details(self):
+        self.regular()
+        report=self.wizard()
+        with self.assertRaises(UserError): report.action_print_ni184()
+        self.env.company.write(dict(tt_nis_service_centre='123456', street='1 Synthetic Street',
+                                    city='Port of Spain', phone='+1 868 555 0123'))
+        with self.assertRaises(UserError): self.wizard(employee_id=self.employee.id).action_print_ni184()
+        result=report.action_print_ni184()
+        self.assertEqual(result['type'],'ir.actions.act_url')
+        pdf=PdfReader(BytesIO(base64.b64decode(report.export_file)),strict=False)
+        self.assertEqual(len(pdf.pages),1)
+        text=pdf.pages[0].extract_text()
+        for value in ['012345678','1,464.00','9,500.00','Report QA NIS']:
+            self.assertIn(value,text)
+        self.assertEqual(float(pdf.pages[0].mediabox.width),1008)
+        self.assertEqual(float(pdf.pages[0].mediabox.height),612)
+
+    def test_official_form_paginates_and_carries_totals_without_truncation(self):
+        self.regular()
+        data=self.wizard()._report_data()
+        data['rows']=[dict(data['rows'][0]) for _ in range(12)]
+        with file_open('spx_tt_payroll/reports/forms/ni184.pdf.b64','rb') as f:
+            template=base64.b64decode(f.read())
+        employer=dict(name='Synthetic Employer',registration='123456',centre='123456',
+                      phone='5550123',address1='Synthetic address',address2='Port of Spain')
+        pdf=render_ni184(template,data,employer,'QA Tester','2026-12-14')
+        pages=PdfReader(BytesIO(pdf),strict=False).pages
+        self.assertEqual(len(pages),2)
+        self.assertEqual(pages[0].extract_text().count('012345678'),11)
+        self.assertEqual(pages[1].extract_text().count('012345678'),1)
+        self.assertIn('16,104.00',pages[1].extract_text())
+        self.assertIn('17,568.00',pages[1].extract_text())
+        data['rows'][0]['identity']=dict(data['rows'][0]['identity'],name='Long Registered Name '*100)
+        with self.assertRaises(ValueError):render_ni184(template,data,employer,'QA Tester','2026-12-14')

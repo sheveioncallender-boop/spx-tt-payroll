@@ -204,6 +204,10 @@ class NISAllocationWizard(models.TransientModel):
         amounts = {code: sum(i.amount for i in line.item_line_ids if i.statutory_code == code)
                    for code in ('employee_nis', 'employer_nis')}
         for key, amount in [('employee', amounts['employee_nis']), ('employer', amounts['employer_nis']), ('salary', line.gross_pay)]:
+            if any(r[key] < 0 for r in rows) and amount >= 0:
+                raise ValidationError(_('Do not offset a positive allocation with negative weeks. Allocate each saved total without changing its sign.'))
+            if any(r[key] > 0 for r in rows) and amount < 0:
+                raise ValidationError(_('Allocate a negative correction without positive offsetting weeks.'))
             if not line.currency_id.is_zero(sum(r[key] for r in rows)-amount):
                 raise ValidationError(_('Allocated employee NIS, employer NIS and salary must each match the saved payroll totals.'))
         snapshot = dict(version=1, complete=True, reason='', weeks=sorted(rows, key=lambda r:r['monday']),
