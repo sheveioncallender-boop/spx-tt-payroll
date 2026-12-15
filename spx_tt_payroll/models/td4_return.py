@@ -619,7 +619,8 @@ class TD4Line(models.Model):
             values.update({line.certificate_type.lower() + '_' + key: line['source_' + key] for key in SOURCE_KEYS})
         wizard = self.env['spx.tt.td4.allocation'].with_context({key: value for key, value in self.env.context.items()
             if not key.startswith('default_')}).create(values)
-        return {'type': 'ir.actions.act_window', 'res_model': wizard._name, 'res_id': wizard.id,
+        return {'type': 'ir.actions.act_window', 'name': _('Allocate Pension / Severance'),
+                'res_model': wizard._name, 'res_id': wizard.id,
                 'view_mode': 'form', 'target': 'new'}
 
     def action_editable_pdf(self):

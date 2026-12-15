@@ -129,4 +129,4 @@ class TD4Allocation(models.TransientModel):
             'evidence_sha256': hashlib.sha256(base64.b64decode(self.with_context(bin_size=False).evidence)).hexdigest()},
             evidence=self.with_context(bin_size=False).evidence, evidence_name=self.evidence_name)
         return {'type': 'ir.actions.act_window', 'res_model': report._name, 'res_id': report.id,
-                'view_mode': 'form', 'target': 'current'}
+                'view_mode': 'form', 'target': 'main'}
