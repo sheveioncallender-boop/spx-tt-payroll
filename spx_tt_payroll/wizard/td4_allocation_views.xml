@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_td4_allocation_form" model="ir.ui.view">
+        <field name="name">spx.tt.td4.allocation.form</field><field name="model">spx.tt.td4.allocation</field>
+        <field name="arch" type="xml"><form string="Allocate Pension / Severance">
+            <group><field name="return_id"/><field name="employee_id"/><field name="company_id" invisible="1"/><field name="currency_id" invisible="1"/></group>
+            <p>Enter the pension and severance amounts already included in saved annual payroll. The balance remains Income. Use the actual deductions from the payment records; this does not calculate tax exemptions or change payroll.</p>
+            <group>
+<group string="Pension">
+<field name="pension_gross"/>
+<field name="pension_paye"/>
+<field name="pension_nis"/>
+<field name="pension_hs"/>
+</group>
+<group string="Severance">
+<field name="severance_gross"/>
+<field name="severance_paye"/>
+<field name="severance_nis"/>
+<field name="severance_hs"/>
+</group>
+</group><group string="Remaining Employment Income" col="4"><field name="income_gross"/><field name="income_paye"/><field name="income_nis"/><field name="income_hs"/></group>
+<notebook><page string="Other Allocations"><p>Allocate these amounts only where supported by the original records. PAYE-excluded earnings remain included in gross pay.</p><group>
+<group string="Pension">
+<field name="pension_excluded"/>
+<field name="pension_other"/>
+<field name="pension_employer_other"/>
+</group>
+<group string="Severance">
+<field name="severance_excluded"/>
+<field name="severance_other"/>
+<field name="severance_employer_other"/>
+</group>
+</group></page></notebook>
+            <group><field name="reason" required="1"/><field name="evidence" filename="evidence_name" required="1"/><field name="evidence_name" invisible="1"/></group>
+            <p class="text-muted">Changed allocations reset annual certificate details for fresh verification. Your supporting records and before/after amounts remain in History.</p>
+            <footer><button name="action_apply" type="object" string="Apply Allocation" class="btn-primary"/><button string="Cancel" special="cancel"/></footer>
+        </form></field>
+    </record>
+    <record id="rule_td4_allocation_company" model="ir.rule"><field name="name">Annual allocations by company</field><field name="model_id" ref="model_spx_tt_td4_allocation"/><field name="domain_force">[('company_id', 'in', company_ids)]</field></record>
+</odoo>

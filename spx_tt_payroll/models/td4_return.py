@@ -24,6 +24,7 @@ ANNUAL_INPUTS = (*INCOME, 'td1_deductions', 'travel_dispensation', 'employer_fun
                 'employee_name', 'employee_address', 'employee_bir', 'employee_nis',
                 'verification_note', 'evidence', 'evidence_name')
 SOURCE_KEYS = ('gross', 'paye', 'nis', 'hs', 'excluded', 'other', 'employer_other')
+CERTIFICATE_TYPES = [('Income', 'Income'), ('Pension', 'Pension'), ('Severance', 'Severance')]
 OPENING = ('opening_ytd_date', 'opening_period_count', 'opening_gross',
            'opening_taxable_earnings', 'opening_paye', 'opening_employee_nis', 'opening_health_surcharge')
 
@@ -38,6 +39,16 @@ def source_digest(source):
     return digest({kind: [{key: value for key, value in row.items()
                            if key not in ('employee_label', 'employee')} for row in source.get(kind, [])]
                    for kind in ('payroll', 'openings')})
+
+
+def source_totals(source):
+    totals = {key: sum(row[key] for row in source.get('payroll', [])) for key in SOURCE_KEYS}
+    for row in source.get('openings', []):
+        for key, field in {'gross': 'opening_gross', 'paye': 'opening_paye',
+                           'nis': 'opening_employee_nis', 'hs': 'opening_health_surcharge'}.items():
+            totals[key] += row[field]
+        totals['excluded'] += row['opening_gross'] - row['opening_taxable_earnings']
+    return totals
 
 
 def bir_number(value):
@@ -101,6 +112,7 @@ class TD4Return(models.Model):
     audit_ids = fields.One2many('spx.tt.td4.audit', 'return_id', readonly=True)
     checks = fields.Text(compute='_compute_checks')
     employee_count = fields.Integer(compute='_compute_totals')
+    certificate_count = fields.Integer(compute='_compute_totals')
     gross_total = fields.Monetary(compute='_compute_totals')
     paye_total = fields.Monetary(compute='_compute_totals')
     hs_total = fields.Monetary(compute='_compute_totals')
@@ -110,10 +122,11 @@ class TD4Return(models.Model):
         for record in self:
             record.name = _('TD4 / PAYE %(year)s — %(company)s', year=record.income_year, company=record.company_id.name)
 
-    @api.depends('line_ids.gross_earnings', 'line_ids.paye', 'line_ids.hs')
+    @api.depends('line_ids.gross_earnings', 'line_ids.paye', 'line_ids.hs', 'line_ids.employee_id')
     def _compute_totals(self):
         for record in self:
-            record.employee_count = len(record.line_ids)
+            record.employee_count = len(record.line_ids.employee_id)
+            record.certificate_count = len(record.line_ids)
             record.gross_total = sum(record.line_ids.mapped('gross_earnings'))
             record.paye_total = sum(record.line_ids.mapped('paye'))
             record.hs_total = sum(record.line_ids.mapped('hs'))
@@ -147,11 +160,12 @@ class TD4Return(models.Model):
             self.env.cr.execute('UPDATE spx_tt_td4_return SET write_date=write_date WHERE id IN %s', [tuple(self.ids)])
             self.invalidate_recordset()
 
-    def _audit(self, description, details=None):
+    def _audit(self, description, details=None, evidence=False, evidence_name=False):
         self.ensure_one()
         self.env['spx.tt.td4.audit'].sudo().with_context(tt_td4=_INTERNAL).create({
             'return_id': self.id, 'description': description, 'details': json.loads(json.dumps(details or {}, default=str)),
-            'changed_by': self.env.user.id, 'changed_at': fields.Datetime.now()})
+            'changed_by': self.env.user.id, 'changed_at': fields.Datetime.now(),
+            'evidence': evidence, 'evidence_name': evidence_name})
 
     @api.model_create_multi
     def create(self, values):
@@ -292,20 +306,50 @@ class TD4Return(models.Model):
         if not (self.employer_name or '').strip() or not (self.employer_address or '').strip():
             raise UserError(_('Enter the employer name and address.'))
 
+    def _validate_allocations(self):
+        """Every annual source amount appears exactly once across income types."""
+        self.ensure_one()
+        source = self._source()
+        expected = defaultdict(lambda: {'payroll': [], 'openings': []})
+        for kind in ('payroll', 'openings'):
+            for row in source[kind]:
+                expected[row['employee_id']][kind].append(row)
+        if set(expected) != set(self.line_ids.employee_id.ids):
+            raise UserError(_('Annual certificates do not cover the saved employee list. Reload or create a revision.'))
+        for employee_id, data in expected.items():
+            lines = self.line_ids.filtered(lambda line: line.employee_id.id == employee_id)
+            if len(set(lines.mapped('certificate_type'))) != len(lines):
+                raise UserError(_('Only one certificate of each income type is allowed per employee.'))
+            if any(source_digest(line.source or {}) != source_digest(data) for line in lines):
+                raise UserError(_('A certificate no longer matches its saved annual source. Create a revision.'))
+            totals = source_totals(data)
+            for key in SOURCE_KEYS:
+                amounts = lines.mapped('source_' + key)
+                if any(not math.isfinite(amount) or amount < 0 for amount in amounts):
+                    raise UserError(_('Reconcile negative or invalid annual source amounts before allocating certificates.'))
+                if not self.currency_id.is_zero(sum(amounts) - totals[key]):
+                    raise UserError(_('Income, Pension and Severance allocations must reconcile with every saved payroll total.'))
+
     def action_finalize(self):
         self.ensure_one()
         self._lock()
         if self.state != 'draft' or self.source_scope != 'paid':
             raise UserError(_('Only a draft prepared from Paid payroll can be finalized.'))
         self._assert_current()
+        self._validate_allocations()
         self._validate_employer()
         if self.previous_id and not (self.revision_reason or '').strip():
             raise UserError(_('Enter the reason for this revision.'))
         if not self.line_ids or any(not line.verified_at for line in self.line_ids):
             raise UserError(_('Verify every employee certificate before finalizing. An empty report is not a nil return.'))
-        numbers = [bir_number(line.employee_bir) for line in self.line_ids]
-        if len(numbers) != len(set(numbers)):
-            raise UserError(_('Two employees have the same BIR number. Resolve the duplicate before finalizing.'))
+        owners, identities = {}, {}
+        for line in self.line_ids:
+            number = bir_number(line.employee_bir)
+            if owners.setdefault(number, line.employee_id.id) != line.employee_id.id:
+                raise UserError(_('Two employees have the same BIR number. Resolve the duplicate before finalizing.'))
+            identity = (number, line.employee_nis or '', line.employee_name, line.employee_address)
+            if identities.setdefault(line.employee_id.id, identity) != identity:
+                raise UserError(_('Use the same verified identity on all certificates for this employee.'))
         for line in self.line_ids:
             line._validate_certificate()
             line._pdf(True)  # Fit check before finalizing, not only when printing.
@@ -322,11 +366,18 @@ class TD4Return(models.Model):
         revision = self.with_context(tt_td4=_INTERNAL).create(values)
         revision.action_load_payroll()
         # Keep verified classifications only when source figures are identical.
-        old = {line.employee_id.id: line for line in self.line_ids}
+        old = {employee.id: self.line_ids.filtered(lambda line: line.employee_id == employee)
+               for employee in self.line_ids.employee_id}
         for line in revision.line_ids:
             previous = old.get(line.employee_id.id)
-            if previous and source_digest(previous.source) == source_digest(line.source):
-                line.write({key: previous[key] for key in ANNUAL_INPUTS})
+            if previous and all(source_digest(cert.source) == source_digest(line.source) for cert in previous):
+                line.with_context(tt_td4=_INTERNAL).unlink()
+                for cert in previous.with_context(bin_size=False):
+                    values = {key: cert[key] for key in ANNUAL_INPUTS}
+                    values.update(return_id=revision.id, employee_id=cert.employee_id.id,
+                                  certificate_type=cert.certificate_type, source=cert.source)
+                    values.update({'source_' + key: cert['source_' + key] for key in SOURCE_KEYS})
+                    self.env['spx.tt.td4.line'].with_context(tt_td4=_INTERNAL).create(values)
         self._audit(_('New annual return revision created'), {'revision_id': revision.id})
         return {'type': 'ir.actions.act_window', 'res_model': self._name, 'res_id': revision.id, 'view_mode': 'form', 'target': 'current'}
 
@@ -349,7 +400,7 @@ class TD4Return(models.Model):
         output = BytesIO()
         with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
             for line in self.line_ids:
-                archive.writestr('TD4_%s_%s.pdf' % (self.income_year, bir_number(line.employee_bir)), line._pdf(True))
+                archive.writestr(line._filename() + '.pdf', line._pdf(True))
         return self._download(output.getvalue(), 'TD4_%s_Editable.zip' % self.income_year)
 
     def action_print_pdfs(self):
@@ -376,7 +427,7 @@ class TD4Return(models.Model):
                 line.employee_nis or '', money(line.td1_deductions), str(line.weeks_employed)]
             row += [money(line[key]) for key in INCOME]
             row += [money(line[key]) for key in ('gross_earnings', 'employer_fund', 'travel_dispensation', 'employee_pension', 'nis', 'paye')]
-            row += [str(line.hs_weeks), str(line.hs_high_weeks), str(line.hs_low_weeks), money(line.hs), 'Income']
+            row += [str(line.hs_weeks), str(line.hs_high_weeks), str(line.hs_low_weeks), money(line.hs), line.certificate_type]
             rows.append(','.join(row))
         content = ('\r\n'.join(rows)+'\r\n').encode('utf-8')
         if len(content) >= 10_000_000:
@@ -399,6 +450,7 @@ class TD4Line(models.Model):
     return_state = fields.Selection(related='return_id.state')
     currency_id = fields.Many2one(related='return_id.currency_id')
     employee_id = fields.Many2one('hr.employee', required=True, ondelete='restrict', check_company=True)
+    certificate_type = fields.Selection(CERTIFICATE_TYPES, default='Income', required=True, readonly=True, string='Certificate Type')
     employee_name = fields.Char(required=True, string='Name on Certificate')
     employee_address = fields.Text(string='Residential Address')
     employee_bir = fields.Char(string='Employee BIR Number')
@@ -508,7 +560,7 @@ class TD4Line(models.Model):
         for key in ('weeks_employed', 'hs_high_weeks', 'hs_low_weeks', 'hs_weeks'):
             if not 0 <= self[key] <= 52:
                 raise UserError(_('IRD annual week counts must be between 0 and 52. Verify exceptional years against IRD instructions.'))
-        if not self.weeks_employed:
+        if self.certificate_type == 'Income' and not self.weeks_employed:
             raise UserError(_('An Income TD4 needs at least one week employed. Confirm employment weeks from the original records.'))
         if not self.currency_id.is_zero(self.difference):
             raise UserError(_('TD4 earnings plus approved travelling dispensation must reconcile with saved gross pay. Reclassify the amounts without changing payroll totals.'))
@@ -528,9 +580,11 @@ class TD4Line(models.Model):
         if self.return_id.state != 'draft' or self.verified_at:
             raise UserError(_('This certificate has already been verified.'))
         self.return_id._assert_current()
+        self.return_id._validate_allocations()
         self._validate_certificate()
         self.with_context(tt_td4=_INTERNAL).write({'verified_by': self.env.user.id, 'verified_at': fields.Datetime.now()})
         self.return_id._audit(_('Employee certificate verified'), {'employee': self.employee_name,
+            'certificate_type': self.certificate_type,
             'gross': self.gross_earnings, 'paye': self.paye, 'nis': self.nis, 'hs': self.hs,
             'note': self.verification_note, 'evidence_name': self.evidence_name,
             'evidence_sha256': hashlib.sha256(base64.b64decode(self.with_context(bin_size=False).evidence)).hexdigest()})
@@ -544,22 +598,41 @@ class TD4Line(models.Model):
             employee_bir=bir_number(self.employee_bir), employee_nis=self.employee_nis or '',
             employer_bir=bir_number(self.return_id.employer_bir), employer_paye=self.return_id.employer_paye)
         try:
-            with file_open('spx_tt_payroll/reports/forms/td4.pdf', mode='rb') as source:
-                return render_td4(source.read(), values, editable)
+            template = 'td4_severance.pdf' if self.certificate_type == 'Severance' else 'td4.pdf'
+            with file_open('spx_tt_payroll/reports/forms/' + template, mode='rb') as source:
+                return render_td4(source.read(), values, editable, pension=self.certificate_type == 'Pension')
         except (ValueError, UnicodeError) as error:
             raise UserError(_('Cannot fill the official TD4 form: %s', str(error))) from error
+
+    def _filename(self):
+        suffix = '' if self.certificate_type == 'Income' else '_' + self.certificate_type
+        return 'TD4_%s_%s%s' % (self.return_id.income_year, bir_number(self.employee_bir), suffix)
+
+    def action_allocate_types(self):
+        self.ensure_one()
+        self.return_id._manager()
+        lines = self.return_id.line_ids.filtered(lambda line: line.employee_id == self.employee_id)
+        if self.return_id.state != 'draft' or lines.filtered('verified_at'):
+            raise UserError(_('Create a revision before changing verified income types.'))
+        values = {'return_id': self.return_id.id, 'employee_id': self.employee_id.id}
+        for line in lines.filtered(lambda line: line.certificate_type != 'Income'):
+            values.update({line.certificate_type.lower() + '_' + key: line['source_' + key] for key in SOURCE_KEYS})
+        wizard = self.env['spx.tt.td4.allocation'].with_context({key: value for key, value in self.env.context.items()
+            if not key.startswith('default_')}).create(values)
+        return {'type': 'ir.actions.act_window', 'res_model': wizard._name, 'res_id': wizard.id,
+                'view_mode': 'form', 'target': 'new'}
 
     def action_editable_pdf(self):
         self.ensure_one()
         self.check_access('read')
         self.return_id._export_check()
-        return self.return_id._download(self._pdf(True), 'TD4_%s_%s_Editable.pdf' % (self.return_id.income_year, bir_number(self.employee_bir)))
+        return self.return_id._download(self._pdf(True), self._filename() + '_Editable.pdf')
 
     def action_print_pdf(self):
         self.ensure_one()
         self.check_access('read')
         self.return_id._export_check()
-        return self.return_id._download(self._pdf(False), 'TD4_%s_%s_Print.pdf' % (self.return_id.income_year, bir_number(self.employee_bir)))
+        return self.return_id._download(self._pdf(False), self._filename() + '_Print.pdf')
 
 
 class TD4Audit(models.Model):
@@ -570,6 +643,8 @@ class TD4Audit(models.Model):
     company_id = fields.Many2one(related='return_id.company_id', store=True, index=True)
     description = fields.Char(required=True)
     details = fields.Json()
+    evidence = fields.Binary(attachment=False, readonly=True, string='Supporting Records')
+    evidence_name = fields.Char(readonly=True)
     changed_by = fields.Many2one('res.users', required=True, ondelete='restrict')
     changed_at = fields.Datetime(required=True)
     @api.model_create_multi

@@ -51,3 +51,4 @@ access_nis187_summary_manager,NI187 summary manager,model_spx_tt_nis_summary,spx
 access_nis187_month_user,NI187 month reader,model_spx_tt_nis_summary_month,spx_tt_payroll.group_tt_payroll_user,1,0,0,0
 access_nis187_month_manager,NI187 month manager,model_spx_tt_nis_summary_month,spx_tt_payroll.group_tt_payroll_manager,1,1,1,1
 access_nis187_audit,NI187 audit reader,model_spx_tt_nis_summary_audit,spx_tt_payroll.group_tt_payroll_user,1,0,0,0
+access_td4_allocation_manager,Annual income allocation manager,model_spx_tt_td4_allocation,spx_tt_payroll.group_tt_payroll_manager,1,1,1,1

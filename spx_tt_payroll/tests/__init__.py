@@ -15,3 +15,5 @@ from . import test_nis_reporting
 from . import test_td4_return
 
 from . import test_nis_summary
+
+from . import test_td4_types

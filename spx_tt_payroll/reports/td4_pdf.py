@@ -2,7 +2,8 @@
 
 Only existing field values and their appearance streams are changed. The
 print-only variant places those same appearances on the original page and
-removes the widgets. No signatures, stamps, logos or form labels are added.
+removes the widgets. Only the IRD-permitted PENSION label may be added;
+no employer signature, initials or certification stamp is fabricated.
 """
 from io import BytesIO
 from reportlab.pdfgen.canvas import Canvas
@@ -50,11 +51,19 @@ def _field_name(widget):
     return '.'.join(parts)
 
 
-def render_td4(template, values, editable=True):
+def render_td4(template, values, editable=True, pension=False):
     from odoo.tools.pdf import PdfReader, PdfWriter, generic
     N, D = generic.NameObject, generic.DictionaryObject
     writer = PdfWriter()
-    writer.clone_document_from_reader(PdfReader(BytesIO(template), strict=False))
+    reader = PdfReader(BytesIO(template), strict=False)
+    if pension:
+        label = BytesIO()
+        stamp = Canvas(label, pagesize=(576, 360))
+        stamp.setFont('Helvetica-Bold', 10)
+        stamp.drawCentredString(477, 295, 'PENSION')
+        stamp.save()
+        reader.pages[0].merge_page(PdfReader(BytesIO(label.getvalue()), strict=False).pages[0])
+    writer.clone_document_from_reader(reader)
     page = writer.pages[0]
     form = writer._root_object['/AcroForm']
     form[N('/NeedAppearances')] = generic.BooleanObject(False)

@@ -37,8 +37,9 @@ dollars. CSV export therefore records the selected convention and requires a
 current IRD/e-Tax confirmation reference. No official portal acceptance is
 claimed by automated file generation.
 
-This release prepares employment Income certificates. Pension/severance
-certificates and their separate annual allocations are not included yet.
+Income, Pension and Severance certificates reconcile to the same annual source.
+The official severance template is used unchanged. Pension uses the original
+TD4 with the PENSION label below Income Year, as permitted by the printing guide.
 
 Original TD4 SHA256: `207f45370ede9a34cfa4b0e081359db4bf7046ccee74df34205fb87154575e48`
 
@@ -51,3 +52,10 @@ TT Payroll overlays employer details and verified contribution totals on the
 original Letter pages. Section F is completed for multi-month summaries.
 Payment, signature, declaration date, stamp and official-use areas stay blank.
 No NIB remittance or acceptance is asserted. Original bytes SHA256: `a47633bc67cf2ce521cf5145aab14bb4cdd0a10bcab31a12c516cbf33eb1cbbd`.
+
+## Original IRD Severance TD4
+
+`td4_severance.pdf` is the unmodified download from
+https://www.ird.gov.tt/Media/Default/IRDForms/PAYE/F-TD4_Supplementary_Severance--.pdf
+retrieved 15 December 2026. Its 27 widgets use the same verified field mapping.
+SHA256: `5325bc924f071e18da4b0704f0387b631f284660053360aa9d92c64205227491`.

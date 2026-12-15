@@ -6,6 +6,7 @@
         <field name="arch" type="xml">
             <form string="Employee TD4" create="false" delete="false" duplicate="false">
                 <header>
+                    <button name="action_allocate_types" type="object" string="Allocate Pension / Severance" invisible="verified_at or return_state != 'draft'" groups="spx_tt_payroll.group_tt_payroll_manager"/>
                     <button name="action_verify" type="object" string="Verify Certificate" class="btn-primary" invisible="verified_at" groups="spx_tt_payroll.group_tt_payroll_manager"/>
                     <button name="action_editable_pdf" type="object" string="Download Editable TD4" invisible="return_state != 'ready'"/>
                     <button name="action_print_pdf" type="object" string="Print TD4" invisible="return_state != 'ready'"/>
@@ -14,10 +15,10 @@
                     <h1><field name="employee_name" readonly="verified_at"/></h1>
                     <group>
                         <field name="return_id" readonly="1"/><field name="return_state" invisible="1"/>
-                        <field name="employee_id" readonly="1"/>
+                        <field name="employee_id" readonly="1"/><field name="certificate_type"/>
                         <field name="company_id" invisible="1"/><field name="currency_id" invisible="1"/>
                     </group>
-                    <div class="alert alert-info" role="alert">Income TD4 — saved payroll figures are filled automatically. Confirm the annual classifications, TD1 deductions and actual weeks from supporting records. No payroll or native employee record is changed here.</div>
+                    <div class="alert alert-info" role="alert">Saved payroll figures are filled automatically. Allocate Pension / Severance only when the annual records identify those payments. Confirm the annual classifications, TD1 deductions and actual weeks from supporting records. No payroll or native employee record is changed here.</div>
                     <div class="alert alert-warning" role="alert" invisible="not source_checks"><field name="source_checks" nolabel="1"/></div>
                     <notebook>
                         <page string="Certificate">
@@ -60,10 +61,10 @@
                         </page>
                         <page string="Payroll Sources">
                             <group><group><field name="source_gross"/><field name="source_excluded"/></group><group><field name="source_other"/><field name="source_employer_other"/></group></group>
-                            <field name="source_html" nolabel="1"/>
+                            <p class="text-muted">The records below show this employee’s full annual source. Saved figures above are the share allocated to this certificate type.</p><field name="source_html" nolabel="1"/>
                         </page>
                         <page string="Verification">
-                            <p>Confirm this is employment Income, not a Pension or Severance certificate. Verify the name, address, BIR/NIS numbers, TD1 deductions, income categories, approved benefits and actual employment/Health Surcharge weeks. Reconcile any opening balances, refunds or previous-year payments against the original records.</p>
+                            <p>Confirm the certificate type against the payment records and applicable IRD directions. Pension income is separate from employee pension fund contributions. Reporting allocations do not change tax treatment or grant an exemption. Verify the name, address, BIR/NIS numbers, TD1 deductions, income categories, approved benefits and actual employment/Health Surcharge weeks. Reconcile any opening balances, refunds or previous-year payments against the original records.</p>
                             <group>
                                 <field name="verification_note" readonly="verified_at" placeholder="Record the documents checked and explain any corrections or classifications."/>
                                 <field name="evidence" filename="evidence_name" readonly="verified_at"/>
@@ -99,7 +100,7 @@
                 </header>
                 <sheet>
                     <h1>TD4 &amp; Annual PAYE</h1>
-                    <p class="text-muted">Prepare employment Income certificates using the original IRD PDF. Odoo fills its existing editable fields. Downloads do not submit a return, sign a certificate or record tax remittance.</p>
+                    <p class="text-muted">Prepare Income, Pension and Severance certificates using the original IRD PDFs. Odoo fills its existing editable fields. Downloads do not submit a return, sign a certificate or record tax remittance.</p>
                     <field name="source_hash" invisible="1"/>
                     <div class="alert alert-warning" role="alert" invisible="not checks"><field name="checks" nolabel="1"/></div>
                     <group>
@@ -108,13 +109,13 @@
                             <field name="currency_id" invisible="1"/><field name="previous_id" invisible="not previous_id"/>
                             <field name="revision_reason" invisible="not previous_id" readonly="state != 'draft'"/>
                         </group>
-                        <group><field name="employee_count"/><field name="gross_total"/><field name="paye_total"/><field name="hs_total"/></group>
+                        <group><field name="employee_count"/><field name="certificate_count"/><field name="gross_total"/><field name="paye_total"/><field name="hs_total"/></group>
                     </group>
                     <notebook>
                         <page string="Employee Certificates">
                             <field name="line_ids" readonly="1">
                                 <list create="false" delete="false" decoration-success="verified_at">
-                                    <field name="employee_name"/><field name="employee_bir"/><field name="currency_id" column_invisible="1"/>
+                                    <field name="employee_name"/><field name="certificate_type"/><field name="employee_bir"/><field name="currency_id" column_invisible="1"/>
                                     <field name="gross_earnings"/><field name="nis"/><field name="paye"/><field name="hs"/>
                                     <field name="verified_by"/><field name="verified_at"/>
                                     <button name="action_open" type="object" string="Open Certificate" icon="fa-external-link"/>
@@ -127,7 +128,7 @@
                             </group>
                         </page>
                         <page string="CSV and Printing">
-                            <p>Editable TD4s downloads one official fillable PDF per employee in a ZIP file. Print TD4s produces one PDF with fixed values. Apply the employer stamp and initials separately. Editing a downloaded PDF does not update Odoo or the annual CSV; record corrections through a new revision so the documents agree.</p>
+                            <p>Editable TD4s downloads one official fillable PDF per certificate type and employee in a ZIP file. Print TD4s produces one PDF with fixed values. Apply the employer stamp and initials separately. Editing a downloaded PDF does not update Odoo or the annual CSV; record corrections through a new revision so the documents agree.</p>
                             <p>Use plain white paper of at least 20 lb and narrow margins. The IRD guide permits statement, Letter or A4 paper and two certificates per sheet. Keep the original form header unchanged.</p>
                             <div class="alert alert-warning" role="alert">The IRD CSV guide specifies cents in its field table and whole dollars in its document guidelines. Confirm the current upload format with IRD/e-Tax before exporting. This setting affects only CSV amounts; certificates retain cents.</div>
                             <group><field name="rounding" readonly="state != 'draft'"/><field name="rounding_reference" readonly="state != 'draft'"/></group>
@@ -141,6 +142,14 @@
                 </sheet>
             </form>
         </field>
+    </record>
+    <record id="view_td4_audit_form" model="ir.ui.view">
+        <field name="name">spx.tt.td4.audit.form</field><field name="model">spx.tt.td4.audit</field>
+        <field name="arch" type="xml"><form create="false" edit="false" delete="false" duplicate="false"><sheet><group>
+            <field name="return_id"/><field name="description"/><field name="changed_by"/><field name="changed_at"/>
+            <field name="evidence" filename="evidence_name"/><field name="evidence_name" invisible="1"/>
+            <field name="details"/>
+        </group></sheet></form></field>
     </record>
     <record id="action_td4_returns" model="ir.actions.act_window">
         <field name="name">TD4 &amp; Annual PAYE</field><field name="res_model">spx.tt.td4.return</field><field name="view_mode">list,form</field>

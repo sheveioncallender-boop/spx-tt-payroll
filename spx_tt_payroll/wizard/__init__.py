@@ -12,3 +12,5 @@ from . import nis_reporting
 from . import td4_reporting
 
 from . import nis_summary
+
+from . import td4_allocation
