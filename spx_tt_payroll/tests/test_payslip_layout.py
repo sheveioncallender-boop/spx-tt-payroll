@@ -62,10 +62,14 @@ class TestPayslipLayout(HttpCase):
 
     def test_batch_keeps_each_employee_on_separate_page(self):
         _, first = self.full_pay()
-        self.employee.name = 'Second Payslip QA'
+        self.employee = self.employee.copy({'name': 'Second Payslip QA'})
         _, second = self.new_run()
         pdf = self.pdf(first | second)
         self.assertEqual(len(pdf.pages), 2)
+        self.assertIn('Payslip QA Jose', pdf.pages[0].extract_text())
+        self.assertNotIn('Second Payslip QA', pdf.pages[0].extract_text())
+        self.assertIn('Second Payslip QA', pdf.pages[1].extract_text())
+        self.assertNotIn('Payslip QA Jose', pdf.pages[1].extract_text())
         for page in pdf.pages:
             self.assertIn('Page 1 of 1', ' '.join(page.extract_text().split()))
             self.assertIn('DRAFT', ' '.join(page.extract_text().split()))
