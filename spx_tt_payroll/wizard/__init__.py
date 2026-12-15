@@ -7,3 +7,4 @@ from . import payroll_attention
 from . import payroll_dashboard_selector
 from . import payroll_reporting
 from . import statutory_reporting
+from . import nis_reporting

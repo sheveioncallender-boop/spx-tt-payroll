@@ -20,3 +20,4 @@ from . import payroll_integrity
 from . import payroll_supplement
 
 from . import statutory_direction
+from . import nis_reporting

@@ -6,6 +6,9 @@ class ResConfigSettings(models.TransientModel):
 
     _inherit = "res.config.settings"
 
+    tt_nis_employer_number = fields.Char(related='company_id.tt_nis_employer_number', readonly=False)
+    tt_nis_service_centre = fields.Char(related='company_id.tt_nis_service_centre', readonly=False)
+
     tt_payroll_enabled = fields.Boolean(
         related="company_id.tt_payroll_enabled",
         readonly=False,

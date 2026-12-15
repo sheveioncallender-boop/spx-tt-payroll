@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="rule_nis_allocation_company" model="ir.rule"><field name="name">NIS allocations by company</field><field name="model_id" ref="model_spx_tt_nis_allocation"/><field name="domain_force">[('company_id','in',company_ids)]</field></record>
+    <record id="rule_nis_allocation_wizard_owner" model="ir.rule"><field name="name">Own NIS allocation wizard</field><field name="model_id" ref="model_spx_tt_nis_allocation_wizard"/><field name="domain_force">[('company_id','in',company_ids),('create_uid','=',user.id)]</field></record>
+    <record id="rule_nis_allocation_week_owner" model="ir.rule"><field name="name">Own NIS allocation weeks</field><field name="model_id" ref="model_spx_tt_nis_allocation_week"/><field name="domain_force">[('company_id','in',company_ids),('wizard_id.create_uid','=',user.id)]</field></record>
+    <record id="view_nis_allocation_wizard" model="ir.ui.view">
+        <field name="name">spx.tt.nis.allocation.wizard.form</field><field name="model">spx.tt.nis.allocation.wizard</field>
+        <field name="arch" type="xml"><form string="Verify NIS Reporting Allocation">
+            <field name="company_id" invisible="1"/><field name="currency_id" invisible="1"/>
+            <div class="alert alert-info">This records reporting evidence only. Approved payroll figures, payslips and native employee records remain unchanged. Allocate the exact saved amounts to contribution Mondays using the original records. Salary Allocation attributes gross pay to contribution months; it is not a weekly wage calculation.</div>
+            <group><field name="run_employee_id"/><field name="gross"/><field name="employee_nis"/><field name="employer_nis"/></group>
+            <group><group><field name="reporting_name"/><field name="nis_number"/><field name="birth"/></group><group><field name="employed"/><field name="last_worked"/></group></group>
+            <field name="week_ids"><list editable="bottom"><field name="currency_id" column_invisible="True"/><field name="monday"/><field name="employee" sum="Employee NIS"/><field name="employer" sum="Employer NIS"/><field name="salary" sum="Salary"/></list></field>
+            <group><field name="reference"/><field name="reason"/><field name="evidence_name" invisible="1"/><field name="evidence" filename="evidence_name"/><field name="confirmed"/></group>
+            <footer><button name="action_confirm" type="object" string="Save Verified Allocation" class="btn-primary"/><button string="Cancel" special="cancel"/></footer>
+        </form></field>
+    </record>
+    <record id="view_nis_allocation_history" model="ir.ui.view">
+        <field name="name">spx.tt.nis.allocation.form</field><field name="model">spx.tt.nis.allocation</field>
+        <field name="arch" type="xml"><form string="NIS Reporting Evidence" create="0" edit="0" delete="0"><sheet><group>
+            <field name="run_employee_id"/><field name="reference"/><field name="confirmed_by"/><field name="confirmed_at"/>
+            <field name="reason"/><field name="evidence_name" invisible="1"/><field name="evidence" filename="evidence_name"/>
+        </group><field name="snapshot"/></sheet></form></field>
+    </record>
+    <record id="view_employee_calculation_nis_reporting" model="ir.ui.view">
+        <field name="name">spx.tt.payroll.run.employee.nis.reporting</field><field name="model">spx.tt.payroll.run.employee</field>
+        <field name="inherit_id" ref="view_tt_payroll_run_employee_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside"><button name="action_verify_nis_allocation" type="object" string="Verify NIS Reporting Allocation" groups="spx_tt_payroll.group_tt_payroll_manager" invisible="run_state not in ['approved','paid'] or review_state in ['on_hold','excluded']"/></xpath>
+            <xpath expr="//notebook" position="inside"><page string="NIS Reporting History"><field name="nis_allocation_ids" readonly="1"><list create="0" edit="0" delete="0"><field name="confirmed_at"/><field name="confirmed_by"/><field name="reference"/><field name="reason"/></list></field></page></xpath>
+        </field>
+    </record>
+</odoo>

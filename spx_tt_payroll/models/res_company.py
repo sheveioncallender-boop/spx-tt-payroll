@@ -4,6 +4,9 @@ from odoo import fields, models
 class ResCompany(models.Model):
     _inherit = "res.company"
 
+    tt_nis_employer_number = fields.Char(string='Employer NIS Registration Number')
+    tt_nis_service_centre = fields.Char(string='NIB Service Centre Code')
+
     tt_payroll_enabled = fields.Boolean(
         string="Enable TT Payroll", default=True
     )

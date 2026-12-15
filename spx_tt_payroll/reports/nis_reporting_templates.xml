@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="nis_reporting_content">
+        <div class="tt-report" style="font-family:Arial,sans-serif;color:#263b43;">
+            <style>
+                .tt-report table{width:100%;border-collapse:collapse;font-size:10px;margin:12px 0 20px;}
+                .tt-report th{background:#23434c;color:white;padding:6px 4px;text-align:right;}
+                .tt-report td{padding:6px 4px;border-bottom:1px solid #dde4e6;text-align:right;}
+                .tt-report th:first-child,.tt-report td:first-child{text-align:left;}
+                .tt-report thead{display:table-header-group;}.tt-report tr{page-break-inside:avoid;}
+                .tt-report .flag{color:#9b4e08;font-weight:bold;}.tt-report .muted{color:#65777d;font-size:10px;}
+                .tt-report p{font-size:11px;}.tt-report h2{font-size:23px;}.tt-report h3{font-size:15px;}
+                .tt-report .total{font-weight:bold;background:#edf3f3;}
+            </style>
+            <h2>NIS / NI184 Contribution Report</h2><strong t-out="report['company'].name"/>
+            <p t-out="report['filters']"/>
+            <p>Employer NIS: <span t-out="report['company'].tt_nis_employer_number or 'Not entered'"/> · Service centre: <span t-out="report['company'].tt_nis_service_centre or 'Not entered'"/> · Amounts in TTD (<span t-out="report['currency'].symbol"/>).</p>
+            <p>Contribution month preparation from saved or verified allocations. Weekly columns include employee and employer NIS. Payroll payment dates do not determine the contribution month.</p>
+            <p t-if="report['checks']" class="flag">INCOMPLETE — resolve the checks below before preparing NI184. Totals contain verified allocations only.</p>
+            <p t-else="">Verified contribution allocations reconcile to saved payroll. Check employer particulars and submission requirements before filing.</p>
+            <table><thead><tr><th>Employee / NIS</th><th>Birth / Employed / Last Worked</th><th>Salary for Month</th><th t-foreach="report['dates']" t-as="day"><span t-out="day"/></th><th>Total NIS</th></tr></thead>
+                <tbody><tr t-foreach="report['rows']" t-as="row">
+                    <td><strong t-out="row['identity'].get('name') or row['employee']"/><br/><span t-out="row['identity'].get('nis') or 'Not saved'"/></td>
+                    <td><span t-out="row['identity'].get('birth') or 'Not saved'"/><br/><span t-out="row['identity'].get('employed') or 'Not saved'"/><br/><span t-out="row['identity'].get('last_worked') or '—'"/></td>
+                    <td><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="row['salary']"/></t></td>
+                    <td t-foreach="row['weeks']" t-as="value"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="value"/></t></td>
+                    <td><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="row['total']"/></t></td>
+                </tr></tbody>
+            </table>
+            <p><strong>Verified employees: <span t-out="len(report['rows'])"/> · Employee NIS: <t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="report['totals']['employee_nis']"/></t> · Employer NIS: <t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="report['totals']['employer_nis']"/></t> · Total NIS: <t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="report['totals']['total']"/></t></strong></p>
+            <t t-if="report['checks']"><h3>Checks Before NI184</h3><table><thead><tr><th>Employee / Payroll</th><th style="text-align:left">Check</th></tr></thead><tbody>
+                <tr t-foreach="report['checks']" t-as="check"><td><strong t-out="check['employee']"/><br/><span t-out="check['run']"/></td><td style="text-align:left;white-space:normal" t-out="check['message']"/></tr>
+            </tbody></table></t>
+            <t t-if="report['unresolved']"><h3>Unallocated Payrolls — Outside Verified Totals</h3>
+                <p>These are whole-payroll amounts and may cover other contribution months. Use Verify NIS Reporting Allocation on each completed employee calculation.</p>
+                <table><thead><tr><th>Employee / Payroll</th><th>Employee NIS</th><th>Employer NIS</th></tr></thead><tbody><tr t-foreach="report['unresolved']" t-as="row"><td><span t-out="row['employee']"/><br/><span t-out="row['run']"/></td><td t-foreach="['employee_nis','employer_nis']" t-as="key"><t t-call="spx_tt_payroll.payroll_reporting_money"><t t-set="amount" t-value="row[key]"/></t></td></tr></tbody></table>
+            </t>
+            <p class="muted">This is a preparation report, not proof of remittance or an official NI184 form. Salary allocation attributes gross pay to contribution months; it does not change weekly wages. Excel contains source payrolls and weekly employee/employer contributions. Approved and paid payroll remain unchanged.</p>
+            <p class="muted">TT Payroll · Developed by Spxcorp Limited</p>
+        </div>
+    </template>
+</odoo>
