@@ -95,6 +95,18 @@ def render_td4(template, values, editable=True):
         appearance = BytesIO()
         ap_canvas = Canvas(appearance, pagesize=(width, height))
         def draw(c):
+            # The published HS amount field has its own white background and
+            # black border in its original appearance. Retain these in both
+            # outputs; otherwise the smaller box in the underlying scan shows
+            # through and makes a correctly fitted amount appear clipped.
+            appearance_style = widget.get('/MK', {})
+            if appearance_style.get('/BG') is not None:
+                c.setFillColorRGB(*map(float, appearance_style['/BG']))
+                c.rect(0, 0, width, height, fill=1, stroke=0)
+            if appearance_style.get('/BC') is not None:
+                c.setStrokeColorRGB(*map(float, appearance_style['/BC']))
+                c.setLineWidth(1)
+                c.rect(.5, .5, width-1, height-1, fill=0, stroke=1)
             c.setFillColorRGB(0, 0, 0)
             c.setFont('Helvetica', size)
             y = height-size-2 if multiline else (height-size)/2+1
