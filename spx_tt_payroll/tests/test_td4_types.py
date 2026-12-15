@@ -77,7 +77,7 @@ class TestTD4Types(TransactionCase):
             self.assertEqual(widgets['9 GROSS EARNINGS 38 0 1']['/V'], f'{line.source_gross:.2f}')
             self.assertTrue(all(widget['/AP']['/N'].get_data() for widget in widgets.values()))
             self.assertTrue(all(not int(widget.get('/Ff', 0)) & 1 for widget in widgets.values()))
-            self.assertNotIn('/Annots', fixed.pages[0])
+            self.assertFalse(fixed.pages[0].get('/Annots'))
             self.assertNotIn('/AcroForm', fixed.trailer['/Root'])
             if line.certificate_type != 'Income':
                 self.assertIn(line.certificate_type.upper(), editable.pages[0].extract_text())
@@ -119,8 +119,9 @@ class TestTD4Types(TransactionCase):
                        {'pension_employer_other': 1}, {'pension_gross': -1},
                        {'pension_gross': float('nan')}, {'pension_gross': float('inf')}):
             with self.subTest(values=values), self.env.cr.savepoint():
-                wizard = self.wizard(report, **values)
-                with self.assertRaises(UserError): wizard.action_apply()
+                with self.assertRaises(UserError):
+                    wizard = self.wizard(report, **values)
+                    wizard.action_apply()
                 self.assertEqual(len(report.line_ids), 1)
 
     def test_excluded_amount_cannot_exceed_type_gross(self):

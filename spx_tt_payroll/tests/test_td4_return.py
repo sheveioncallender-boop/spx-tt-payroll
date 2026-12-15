@@ -214,23 +214,36 @@ class TestTD4Return(HttpCase):
 
     def test_multiple_certificates_zip_and_duplicate_bir(self):
         report, run, payroll = self.ready()
-        revision = self.env['spx.tt.td4.return'].browse(report.action_revision()['res_id'])
-        revision.revision_reason = 'Synthetic multi-employee export'
-        second_employee = self.env['hr.employee'].create({'name': 'Second TD4 QA', 'company_id': self.env.company.id, 'tt_bir_number': '2345678'})
-        # Isolated immutable annual source fixture; no production RPC can create lines.
-        data = revision.line_ids.copy_data()[0]
-        data.update(employee_id=second_employee.id, employee_name='Second TD4 QA')
-        cert = self.env['spx.tt.td4.line'].with_context(tt_td4=_INTERNAL).create(data)
-        cert.with_context(tt_td4=None).action_verify()
-        revision.line_ids.filtered(lambda x: x != cert).action_verify()
-        with self.assertRaises(UserError): revision.action_finalize()
-        # Verify ZIP on a genuine ready single-employee source.
         action = report.action_editable_pdfs()
         record = self.env['spx.tt.td4.download'].search([], order='id desc', limit=1)
         with ZipFile(BytesIO(base64.b64decode(record.data))) as archive:
             self.assertEqual(archive.namelist(), ['TD4_2026_0001234567.pdf'])
             self.assertTrue(PdfReader(BytesIO(archive.read(archive.namelist()[0]))).get_fields())
         self.assertIn('/web/content?', action['url'])
+
+        # Use genuine annual source records for the second employee. A copied
+        # certificate without an annual source is now rejected during verification.
+        second_employee = self.env['hr.employee'].create({'name': 'Second TD4 QA', 'company_id': self.env.company.id})
+        self.env['spx.tt.employee.statutory.profile'].create({
+            'employee_id': second_employee.id, 'opening_ytd_year': 2026,
+            'opening_ytd_date': '2026-12-31', 'opening_gross': 1000, 'opening_taxable_earnings': 1000})
+        revision = self.env['spx.tt.td4.return'].browse(report.action_revision()['res_id'])
+        revision.revision_reason = 'Synthetic multi-employee export'
+        cert = revision.line_ids.filtered(lambda line: line.employee_id == second_employee)
+        cert.write({'employee_bir': '1234567', 'employee_address': '2 Synthetic Test Street'})
+        self.verify(cert, hs_high_weeks=0)
+        revision.line_ids.filtered(lambda line: line != cert).action_verify()
+        with self.assertRaisesRegex(UserError, 'same BIR'): revision.action_finalize()
+        corrected = self.env[revision._name].browse(revision.action_revision()['res_id'])
+        corrected.revision_reason = 'Correct second synthetic BIR'
+        corrected.line_ids.filtered(lambda line: line.employee_id == second_employee).employee_bir = '2345678'
+        for line in corrected.line_ids:
+            line.action_verify()
+        corrected.action_finalize()
+        corrected.action_editable_pdfs()
+        record = self.env['spx.tt.td4.download'].search([], order='id desc', limit=1)
+        with ZipFile(BytesIO(base64.b64decode(record.data))) as archive:
+            self.assertEqual(set(archive.namelist()), {'TD4_2026_0001234567.pdf', 'TD4_2026_0002345678.pdf'})
 
     def test_access_rpc_spoofing_company_and_private_downloads(self):
         report, run, payroll = self.ready()

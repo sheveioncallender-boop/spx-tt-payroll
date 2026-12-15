@@ -39,6 +39,29 @@ class TD4Allocation(models.TransientModel):
     income_nis = fields.Monetary(compute='_compute_remaining', string='Remaining Income NIS')
     income_hs = fields.Monetary(compute='_compute_remaining', string='Remaining Income Health Surcharge')
 
+    @api.model
+    def _check_amount_values(self, values, include_defaults=False):
+        for kind in ('pension', 'severance'):
+            for key in SOURCE_KEYS:
+                field = kind + '_' + key
+                value = values.get(field, self.env.context.get('default_' + field, 0) if include_defaults else 0)
+                try:
+                    amount = float(value or 0)
+                except (TypeError, ValueError, OverflowError) as error:
+                    raise UserError(_('Enter a valid non-negative allocation amount.')) from error
+                if not math.isfinite(amount) or amount < 0:
+                    raise UserError(_('Allocation amounts must be finite and non-negative.'))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for values in vals_list:
+            self._check_amount_values(values, include_defaults=True)
+        return super().create(vals_list)
+
+    def write(self, values):
+        self._check_amount_values(values)
+        return super().write(values)
+
     @api.depends('return_id', 'employee_id', 'pension_gross', 'pension_paye', 'pension_nis',
                  'pension_hs', 'severance_gross', 'severance_paye', 'severance_nis', 'severance_hs')
     def _compute_remaining(self):
