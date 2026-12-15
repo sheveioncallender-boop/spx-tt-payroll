@@ -337,7 +337,7 @@ class TD4Return(models.Model):
         self.check_access('read')
         record = self.env['spx.tt.td4.download'].with_context(tt_td4=_INTERNAL).create({
             'company_id': self.company_id.id, 'data': base64.b64encode(content), 'filename': filename})
-        return {'type': 'ir.actions.act_url', 'target': 'download',
+        return {'type': 'ir.actions.act_url', 'target': 'self',
             'url': '/web/content?model=spx.tt.td4.download&id=%s&field=data&filename_field=filename&download=true' % record.id}
 
     def action_editable_pdfs(self):
