@@ -9,15 +9,15 @@ from odoo.tests.common import TransactionCase, Form, new_test_user
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import file_open
 from odoo.tools.pdf import PdfReader
-from . import test_td4_return as annual
+from . import test_td4_return as annual_tests
 from ..models.td4_return import SOURCE_KEYS, _INTERNAL
 from ..reports.td4_pdf import FIELD_MAP, _field_name
 
 
 @tagged('post_install', '-at_install')
 class TestTD4Types(TransactionCase):
-    annual = annual.TestTD4Return.annual
-    verify = annual.TestTD4Return.verify
+    annual = annual_tests.TestTD4Return.annual
+    verify = annual_tests.TestTD4Return.verify
 
     @classmethod
     def setUpClass(cls):
