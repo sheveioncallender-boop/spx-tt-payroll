@@ -62,7 +62,13 @@ class TestPayslipLayout(HttpCase):
 
     def test_batch_keeps_each_employee_on_separate_page(self):
         _, first = self.full_pay()
-        self.employee = self.employee.copy({'name': 'Second Payslip QA'})
+        self.employee = self.env['hr.employee'].create({
+            'name': 'Second Payslip QA', 'company_id': self.env.company.id,
+            'birthday': '1980-01-01', 'tt_payroll_status': 'active',
+            'tt_pay_type': 'monthly', 'tt_monthly_salary': 9500,
+            'tt_pay_frequency_id': self.monthly.id, 'tt_payment_method': 'cash',
+            'tt_bir_number': 'TEST-BIR-SECOND', 'tt_nis_number': 'TEST-NIS-SECOND',
+        })
         _, second = self.new_run()
         pdf = self.pdf(first | second)
         self.assertEqual(len(pdf.pages), 2)
