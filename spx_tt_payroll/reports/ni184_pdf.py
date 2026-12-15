@@ -60,7 +60,13 @@ def render_ni184(template, data, employer, prepared_by, prepared_on):
         text(len(data['dates']), 598, 147, 12, 9, 'center')
         text(f'Page {page_index+1} of {pages}', 894, 52, 86, 7, 'right')
         if page_index:
-            amount(carried, 928, 222, 50, 6)
+            # The source places "$" in the middle of this narrow field.
+            # Retain the brought-forward label, shifting it left for the value.
+            canvas.setFillColorRGB(1, 1, 1)
+            canvas.rect(907, 612-224, 72, 8, fill=1, stroke=0)
+            canvas.setFillColorRGB(0, 0, 0)
+            text('b/f $', 908, 222, 20, 6)
+            amount(carried, 930, 222, 48, 6)
         for index, row in enumerate(group):
             top = 237+18*index
             identity = row['identity']
