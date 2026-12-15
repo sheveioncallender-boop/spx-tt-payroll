@@ -9,6 +9,26 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  pdf-compatibility:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - package: PyPDF2==2.12.1
+            backend: PyPDF2
+          - package: pypdf==4.0.1
+            backend: pypdf
+          - package: pypdf==6.21.4
+            backend: pypdf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '${{ matrix.package }}' reportlab PyMuPDF
+      - run: python -m unittest discover -s checks -p 'test_td4_pdf_backends.py' -v
+        env:
+          TT_PDF_BACKEND: ${{ matrix.backend }}
   community:
     runs-on: ubuntu-latest
     timeout-minutes: 20
