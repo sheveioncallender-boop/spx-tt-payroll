@@ -74,12 +74,16 @@ class TestNISSummary(HttpCase):
         self.regular(start='2026-02-01',end='2026-02-28')
         self.regular(start='2026-03-01',end='2026-03-31')
         summary=self.summary(date_to='2026-03-31')
-        summary.action_load()
+        summary.with_context(default_penalty=999, default_interest=999).action_load()
+        self.assertEqual(summary.penalties,0)
+        self.assertEqual(summary.interest,0)
         self.assertEqual(summary.month_ids.mapped('contributions'),[1464,1464,1830])
         self.assertEqual(summary.employee_count,1)
         # Same command used by the native editable list.
         summary.write({'balance_bf':100.005,'month_ids':[(1,summary.month_ids[0].id,{'penalty':12.344,'interest':1.235})]})
         self.assertEqual(summary.balance_bf,100.01)
+        defaulted=self.env['spx.tt.nis.summary'].with_context(default_balance_bf=100.005).create(dict(date_from='2026-01-01',date_to='2026-01-31'))
+        self.assertEqual(defaulted.balance_bf,100.01)
         self.assertEqual(summary.penalties,12.34)
         self.assertEqual(summary.interest,1.24)
         self.assertAlmostEqual(summary.total_due,4871.59,places=2)
@@ -133,6 +137,9 @@ class TestNISSummary(HttpCase):
         with self.assertRaises(AccessError):self.env['spx.tt.nis.summary.month'].with_context(ni187=True).create({'summary_id':summary.id})
         with self.assertRaises(AccessError):self.env['spx.tt.nis.summary.audit'].with_context(ni187=True).create({'summary_id':summary.id})
         with self.assertRaises(UserError):self.summary(state='ready')
+        for name,value in [('state','ready'),('source',[]),('source_hash','forged'),('pdf_file',base64.b64encode(b'forged'))]:
+            with self.assertRaises(UserError):
+                self.env['spx.tt.nis.summary'].with_context(**{'default_'+name:value}).create({})
 
     def test_revision_preserves_original_and_requires_reason(self):
         self.regular()
@@ -142,7 +149,7 @@ class TestNISSummary(HttpCase):
         summary.amounts_confirmed=True
         summary.action_verify()
         original=summary.pdf_file
-        action=summary.action_revision()
+        action=summary.with_context(default_state='ready',default_pdf_file='forged').action_revision()
         revision=self.env['spx.tt.nis.summary'].browse(action['res_id'])
         self.assertEqual(revision.previous_id,summary)
         self.assertEqual(revision.penalties,12.34)

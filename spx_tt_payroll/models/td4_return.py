@@ -159,7 +159,7 @@ class TD4Return(models.Model):
             raise AccessError(_('Only a Payroll Manager can create annual returns.'))
         if self.env.context.get('tt_td4') is not _INTERNAL:
             protected = {'state', 'source_hash', 'prepared_by', 'prepared_at', 'finalized_by', 'finalized_at', 'previous_id', 'line_ids', 'audit_ids'}
-            if any(set(val) & protected for val in values):
+            if any(set(val) & protected for val in values) or any('default_'+name in self.env.context for name in protected):
                 raise UserError(_('Create a return, then use Load Payroll.'))
         records = super().create(values)
         for record in records:
@@ -188,6 +188,8 @@ class TD4Return(models.Model):
     @api.constrains('income_year', 'company_id')
     def _check_scope(self):
         for record in self:
+            if record.company_id not in self.env.companies:
+                raise AccessError(_('Select an allowed company.'))
             if not 2021 <= record.income_year <= 9999:
                 raise ValidationError(_('This TD4 template supports income years from 2021 onwards.'))
             if record.company_id.currency_id.name != 'TTD':
@@ -247,6 +249,7 @@ class TD4Return(models.Model):
         return {'payroll': sources, 'openings': openings}
 
     def action_load_payroll(self):
+        self = self.with_context({key: value for key, value in self.env.context.items() if not key.startswith('default_')})
         self.ensure_one()
         self._lock()
         if self.state != 'draft':
@@ -311,6 +314,7 @@ class TD4Return(models.Model):
         return True
 
     def action_revision(self):
+        self = self.with_context({key: value for key, value in self.env.context.items() if not key.startswith('default_')})
         self.ensure_one()
         self._lock()
         values = self.with_context(bin_size=False).copy_data()[0]

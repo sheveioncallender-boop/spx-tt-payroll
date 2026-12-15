@@ -130,17 +130,21 @@ class NISSummary(models.Model):
     def create(self, vals_list):
         if not self.env.user.has_group('spx_tt_payroll.group_tt_payroll_manager'):
             raise AccessError(_('Only a Payroll Manager can create NI187 preparations.'))
+        if self.env.context.get('ni187') is not _INTERNAL:
+            protected = set(self._fields) - INPUTS - {'company_id', 'date_from', 'date_to'}
+            if any('default_' + name in self.env.context for name in protected):
+                raise UserError(_('Use the preparation and verification actions to create protected report values.'))
         for vals in vals_list:
             # Odoo may send an empty editable one-to-many when saving a new form.
             if 'month_ids' in vals and not vals['month_ids']:
                 vals.pop('month_ids')
             if self.env.context.get('ni187') is not _INTERNAL and set(vals) - INPUTS - {'company_id', 'date_from', 'date_to'}:
                 raise UserError(_('Create the summary, then use Load Contributions.'))
-            company = self.env['res.company'].browse(vals.get('company_id', self.env.company.id))
+            company = self.env['res.company'].browse(vals.get('company_id') or self.env.context.get('default_company_id') or self.env.company.id)
+            vals.setdefault('company_id', company.id)
             if company not in self.env.companies:
                 raise AccessError(_('Select an allowed company.'))
-            if 'balance_bf' in vals:
-                vals['balance_bf'] = rounded_amount(vals['balance_bf'], company.currency_id)
+            vals['balance_bf'] = rounded_amount(vals.get('balance_bf', self.env.context.get('default_balance_bf', 0)), company.currency_id)
             for key, value in self._employer_values(company).items():
                 vals.setdefault(key, value)
         records = super().create(vals_list)
@@ -222,7 +226,8 @@ class NISSummary(models.Model):
         self.month_ids.with_context(ni187=_INTERNAL).unlink()
         self.env['spx.tt.nis.summary.month'].with_context(ni187=_INTERNAL).create([
             dict(summary_id=self.id, date_from=m['date_from'], date_to=m['date_to'],
-                 employee_count=sum(row['total'] > 0 for row in m['rows']), contributions=m['totals']['total']) for m in source])
+                 employee_count=sum(row['total'] > 0 for row in m['rows']), contributions=m['totals']['total'],
+                 penalty=0, interest=0) for m in source])
         self.with_context(ni187=_INTERNAL).write(dict(source=source, source_hash=fingerprint(source),
             amounts_confirmed=False, loaded_by=self.env.user.id, loaded_at=fields.Datetime.now()))
         self._audit(_('Contributions loaded'), _('Months: %(months)s; contributions: %(amount).2f', months=len(source), amount=self.contributions))
@@ -287,7 +292,7 @@ class NISSummary(models.Model):
             raise UserError(_('Load contributions before creating a revision.'))
         values = {key: self.with_context(bin_size=False)[key] for key in INPUTS - {'revision_reason', 'amounts_confirmed'}}
         values.update(company_id=self.company_id.id, date_from=self.date_from, date_to=self.date_to, previous_id=self.id)
-        revision = self.with_context(ni187=_INTERNAL).create(values)
+        revision = self.with_context({k: v for k, v in self.env.context.items() if not k.startswith('default_')}).with_context(ni187=_INTERNAL).create(values)
         revision.action_load()
         for month in revision.month_ids:
             old = self.month_ids.filtered(lambda m: m.date_from == month.date_from)

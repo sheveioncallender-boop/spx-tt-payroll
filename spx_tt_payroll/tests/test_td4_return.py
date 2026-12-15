@@ -374,3 +374,19 @@ class TestTD4Return(HttpCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content.startswith(b'%PDF-'))
         self.assertEqual(len(PdfReader(BytesIO(response.content), strict=False).pages), 1)
+
+    def test_context_defaults_cannot_forge_verification(self):
+        for name,value in [('state','ready'),('source_hash','forged'),('finalized_by',self.env.user.id)]:
+            with self.assertRaises(UserError):
+                self.env['spx.tt.td4.return'].with_context(**{'default_'+name:value}).create({})
+        run,line=self.regular()
+        run.action_mark_paid()
+        report=self.annual()
+        report.with_context(default_verified_at='2026-01-31 12:00:00',default_verified_by=self.env.user.id,default_td1_deductions=999999).action_load_payroll()
+        self.assertFalse(report.line_ids.verified_at)
+        self.assertFalse(report.line_ids.verified_by)
+        self.assertEqual(report.line_ids.td1_deductions,0)
+        other=self.env['res.company'].create({'name':'Unauthorized TD4 scope','currency_id':self.env.ref('base.TTD').id})
+        draft=self.annual()
+        with self.assertRaises(AccessError),self.env.cr.savepoint():
+            draft.with_context(allowed_company_ids=self.env.company.ids).company_id=other
