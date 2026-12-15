@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <record id="rule_nis_summary_company" model="ir.rule"><field name="name">NI187 summaries by company</field><field name="model_id" ref="model_spx_tt_nis_summary"/><field name="domain_force">[('company_id','in',company_ids)]</field></record>
+  <record id="rule_nis_summary_month_company" model="ir.rule"><field name="name">NI187 months by company</field><field name="model_id" ref="model_spx_tt_nis_summary_month"/><field name="domain_force">[('company_id','in',company_ids)]</field></record>
+  <record id="rule_nis_summary_audit_company" model="ir.rule"><field name="name">NI187 history by company</field><field name="model_id" ref="model_spx_tt_nis_summary_audit"/><field name="domain_force">[('company_id','in',company_ids)]</field></record>
+  <record id="view_nis_summary_list" model="ir.ui.view">
+    <field name="name">spx.tt.nis.summary.list</field><field name="model">spx.tt.nis.summary</field>
+    <field name="arch" type="xml"><list delete="false" decoration-success="state == 'ready'">
+      <field name="name"/><field name="company_id" groups="base.group_multi_company"/><field name="currency_id" column_invisible="1"/>
+      <field name="contributions"/><field name="total_due"/><field name="employee_count"/><field name="state" widget="badge"/>
+    </list></field>
+  </record>
+  <record id="view_nis_summary_audit_form" model="ir.ui.view">
+    <field name="name">spx.tt.nis.summary.audit.form</field><field name="model">spx.tt.nis.summary.audit</field>
+    <field name="arch" type="xml"><form create="false" edit="false" delete="false"><sheet><group>
+      <field name="description"/><field name="changed_by"/><field name="changed_at"/><field name="details"/>
+    </group></sheet></form></field>
+  </record>
+  <record id="view_nis_summary_form" model="ir.ui.view">
+    <field name="name">spx.tt.nis.summary.form</field><field name="model">spx.tt.nis.summary</field>
+    <field name="arch" type="xml"><form string="NI187 Contribution Summary" delete="false" duplicate="false">
+      <header>
+        <button name="action_load" type="object" string="Load Contributions" class="btn-primary" invisible="state != 'draft'" groups="spx_tt_payroll.group_tt_payroll_manager"/>
+        <button name="action_verify" type="object" string="Verify Summary" invisible="state != 'draft'" groups="spx_tt_payroll.group_tt_payroll_manager"/>
+        <button name="action_print" type="object" string="Print NI187" groups="spx_tt_payroll.group_tt_payroll_manager" class="btn-primary" invisible="state != 'ready'"/>
+        <button name="action_revision" type="object" string="Create Revision" invisible="not source_hash" groups="spx_tt_payroll.group_tt_payroll_manager"/>
+        <field name="state" widget="statusbar"/>
+      </header>
+      <sheet>
+        <h1>NI187 Contribution Summary</h1>
+        <p>Prepare the original two-page NIB form from the same verified contribution figures used by NI184. Approved and paid payroll are included by contribution month. This is a statement of amounts due, not proof of payment.</p>
+        <field name="source_hash" invisible="1"/><field name="currency_id" invisible="1"/>
+        <div class="alert alert-info" invisible="source_hash">Choose complete contribution months, then Load Contributions. Resolve any NI184 checks first.</div>
+        <group>
+          <group><field name="company_id" readonly="source_hash" groups="base.group_multi_company"/>
+            <field name="date_from" readonly="source_hash"/><field name="date_to" readonly="source_hash"/>
+            <field name="previous_id" invisible="not previous_id"/><field name="revision_reason" invisible="not previous_id" readonly="state != 'draft'"/>
+          </group>
+          <group><field name="employee_count"/><field name="contributions"/><field name="penalties"/><field name="interest"/><field name="total_due"/></group>
+        </group>
+        <notebook>
+          <page string="Contribution Months">
+            <p>Contributions are saved payroll amounts. Enter penalties and interest only from supporting records. Zero amounts also need verification; they are not calculated from today's date.</p>
+            <field name="month_ids" readonly="state != 'draft'">
+              <list editable="bottom" create="false" delete="false">
+                <field name="currency_id" column_invisible="1"/><field name="date_from"/><field name="date_to"/><field name="employee_count"/>
+                <field name="contributions" sum="Contributions"/><field name="penalty" sum="Penalty"/><field name="interest" sum="Interest"/><field name="total" sum="Total"/>
+              </list>
+            </field>
+            <group><field name="balance_bf" readonly="state != 'draft'"/></group>
+            <p>Balance brought forward must cover amounts outside the months listed above. Do not count those contributions twice. Payment methods, amounts paid, balance carried forward, signature/date and official-use fields are left for completion when remitting to NIB.</p>
+          </page>
+          <page string="Employer Details">
+            <group><field name="employer_name" readonly="state != 'draft'"/><field name="employer_address" readonly="state != 'draft'"/>
+              <field name="employer_number" readonly="state != 'draft'"/><field name="employer_phone" readonly="state != 'draft'"/>
+              <field name="declarant_name" readonly="state != 'draft'"/><field name="declarant_position" readonly="state != 'draft'"/>
+            </group>
+          </page>
+          <page string="Verification">
+            <p>Reconcile the monthly NI184 totals and the NIB statement or other supporting records. Explain any opening balance, penalties or interest. Verify Summary locks this preparation; it does not sign or submit the declaration.</p>
+            <group><field name="verification_note" readonly="state != 'draft'"/>
+              <field name="evidence_name" invisible="1"/><field name="evidence" filename="evidence_name" readonly="state != 'draft'"/>
+              <field name="amounts_confirmed" readonly="state != 'draft'"/><field name="verified_by"/><field name="verified_at"/>
+            </group>
+            <p>Print both original pages at actual size on US Letter paper. Complete the required payment and declaration details, review and submit separately. The form requests duplicate copies.</p>
+          </page>
+          <page string="History"><group><field name="loaded_by"/><field name="loaded_at"/></group>
+            <field name="audit_ids" readonly="1"><list create="false" delete="false"><field name="changed_at"/><field name="changed_by"/><field name="description"/><field name="details"/></list></field>
+          </page>
+        </notebook>
+      </sheet>
+    </form></field>
+  </record>
+  <record id="action_nis_summaries" model="ir.actions.act_window">
+    <field name="name">NI187 Contribution Summaries</field><field name="res_model">spx.tt.nis.summary</field><field name="view_mode">list,form</field>
+    <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Prepare a contribution summary</p><p>Use the original NIB form with verified contribution-month totals.</p></field>
+  </record>
+</odoo>

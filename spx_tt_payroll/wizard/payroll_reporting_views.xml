@@ -10,6 +10,7 @@
                     <button name="action_preview" type="object" string="View Report" class="btn-primary"/>
                     <button name="action_print_pdf" type="object" string="Print PDF" icon="fa-print"/>
                     <button name="action_export_xlsx" type="object" string="Export Excel" icon="fa-download"/>
+                    <button name="action_nis_summaries" type="object" string="NI187 Summaries" invisible="report_kind != 'nis'"/>
                     <button name="action_print_ni184" type="object" string="Print NI184" icon="fa-print" invisible="report_kind != 'nis'"/>
                 </header>
                 <sheet>

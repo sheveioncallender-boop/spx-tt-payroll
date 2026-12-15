@@ -23,3 +23,5 @@ from . import statutory_direction
 from . import nis_reporting
 
 from . import td4_return
+
+from . import nis_summary

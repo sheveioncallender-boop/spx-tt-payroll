@@ -13,3 +13,5 @@ from . import test_statutory_reporting
 from . import test_nis_reporting
 
 from . import test_td4_return
+
+from . import test_nis_summary

@@ -41,3 +41,13 @@ This release prepares employment Income certificates. Pension/severance
 certificates and their separate annual allocations are not included yet.
 
 Original TD4 SHA256: `207f45370ede9a34cfa4b0e081359db4bf7046ccee74df34205fb87154575e48`
+
+## Original NIB NI187
+
+`ni187.pdf` is the unmodified two-page NIB form downloaded from
+https://www.nibtt.net/NI_Forms/NI%20187.pdf on 14 December 2026.
+
+TT Payroll overlays employer details and verified contribution totals on the
+original Letter pages. Section F is completed for multi-month summaries.
+Payment, signature, declaration date, stamp and official-use areas stay blank.
+No NIB remittance or acceptance is asserted. Original bytes SHA256: `a47633bc67cf2ce521cf5145aab14bb4cdd0a10bcab31a12c516cbf33eb1cbbd`.

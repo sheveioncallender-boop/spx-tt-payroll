@@ -1,6 +1,6 @@
 {
     "name": "Trinidad & Tobago Payroll",
-    "version": "19.0.1.9.10",
+    "version": "19.0.1.9.11",
     "summary": "Attendance-first Trinidad & Tobago payroll with statutory calculations, employee processing, and professional payslips",
     "description": """
 Trinidad & Tobago Payroll provides a complete, easy-to-use payroll workspace
@@ -25,7 +25,7 @@ attendance-based salary proration; paid and unpaid leave processing; recurring
 earnings, allowances, deductions, and loans; guided payroll issues; permanent
 audit history for payable-hours adjustments; current and year-to-date totals;
 modern Trinidad and Tobago payslips; payroll registers and reconciliations;
-NI184 contribution reporting; original IRD TD4 PDF certificates and annual
+NI184 contribution reporting and original NI187 contribution summaries; original IRD TD4 PDF certificates and annual
 PAYE supplementary CSV preparation; a live payroll dashboard; multi-company
 support; and compatibility with Odoo 19 Community and Enterprise.
 
@@ -70,6 +70,7 @@ Created and developed by Spxcorp Limited.
         "views/res_config_settings_views.xml",
         "views/payroll_dashboard_views.xml",
         "views/td4_return_views.xml",
+        "views/nis_summary_views.xml",
         "wizard/payroll_reporting_views.xml",
         "views/payroll_menus.xml",
         "reports/payroll_reporting_templates.xml",

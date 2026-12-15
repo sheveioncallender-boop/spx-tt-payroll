@@ -10,3 +10,5 @@ from . import statutory_reporting
 from . import nis_reporting
 
 from . import td4_reporting
+
+from . import nis_summary
