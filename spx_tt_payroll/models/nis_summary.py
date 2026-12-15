@@ -89,6 +89,17 @@ class NISSummary(models.Model):
             company.street, company.street2, company.city, company.state_id.name, company.country_id.name) if p),
             employer_number=company.tt_nis_employer_number or '', employer_phone=company.phone or '')
 
+    @api.model
+    def default_get(self, field_names):
+        values = super().default_get(field_names)
+        company = self.env['res.company'].browse(values.get('company_id') or self.env.context.get('default_company_id') or self.env.company.id)
+        if company not in self.env.companies:
+            raise AccessError(_('Select an allowed company.'))
+        for key, value in self._employer_values(company).items():
+            if key in field_names:
+                values.setdefault(key, value)
+        return values
+
     @api.onchange('company_id')
     def _onchange_company(self):
         if not self.source_hash:
@@ -141,6 +152,8 @@ class NISSummary(models.Model):
         if set(values) - INPUTS - {'company_id', 'date_from', 'date_to', 'month_ids'} or any(r.state != 'draft' for r in self):
             raise UserError(_('Ready summaries are protected. Use Create Revision.'))
         values = dict(values)
+        if 'company_id' in values and self.env['res.company'].browse(values['company_id']) not in self.env.companies:
+            raise AccessError(_('Select an allowed company.'))
         if 'balance_bf' in values:
             values['balance_bf'] = rounded_amount(values['balance_bf'], self.env.ref('base.TTD'))
         for command in values.get('month_ids', []):

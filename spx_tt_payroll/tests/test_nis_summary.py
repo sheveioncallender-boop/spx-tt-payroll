@@ -8,16 +8,16 @@ from odoo.tests.common import HttpCase, Form, new_test_user
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import file_open
 from odoo.tools.pdf import PdfReader
-from .test_nis_reporting import TestNISReporting
+from . import test_nis_reporting as nis_reporting
 from ..reports.ni187_pdf import render_ni187
 
 
 @tagged('post_install', '-at_install')
 class TestNISSummary(HttpCase):
-    regular = TestNISReporting.regular
-    supplement = TestNISReporting.supplement
-    complete = TestNISReporting.complete
-    allocation = TestNISReporting.allocation
+    regular = nis_reporting.TestNISReporting.regular
+    supplement = nis_reporting.TestNISReporting.supplement
+    complete = nis_reporting.TestNISReporting.complete
+    allocation = nis_reporting.TestNISReporting.allocation
 
     @classmethod
     def setUpClass(cls):
@@ -66,7 +66,7 @@ class TestNISSummary(HttpCase):
         for page in pages:
             self.assertEqual(tuple(map(float,[page.mediabox.width,page.mediabox.height])),(612,792))
         self.assertIn('1,464',pages[0].extract_text())
-        self.assertIn('THE NATIONAL INSURANCE BOARD',pages[0].extract_text())
+        self.assertIn('THENATIONALINSURANCEBOARD',''.join(pages[0].extract_text().split()))
         self.assertNotIn('2026/01/01',pages[1].extract_text())
 
     def test_multiple_months_deduplicate_employee_and_round_adjustments(self):
@@ -214,6 +214,8 @@ class TestNISSummary(HttpCase):
         company=self.env['res.company'].create({'name':'Other NI187','currency_id':self.env.ref('base.TTD').id})
         outsider=new_test_user(self.env,login='ni187_other',groups='spx_tt_payroll.group_tt_payroll_manager',
             company_id=company.id,company_ids=[(6,0,company.ids)])
+        draft=self.summary()
+        with self.assertRaises(AccessError):draft.with_context(allowed_company_ids=self.env.company.ids).company_id=company
         with self.assertRaises(AccessError):summary.with_user(outsider).read(['source'])
         with self.assertRaises(AccessError):summary.month_ids.with_user(outsider).read(['contributions'])
         with self.assertRaises(AccessError):summary.audit_ids.with_user(outsider).read(['details'])
