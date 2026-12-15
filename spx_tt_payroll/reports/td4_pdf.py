@@ -136,10 +136,12 @@ def render_td4(template, values, editable=True, pension=False):
         stream = generic.DecodedStreamObject()
         stream.set_data(ap_page.get_contents().get_data())
         stream.update({N('/Type'): N('/XObject'), N('/Subtype'): N('/Form'),
-            N('/BBox'): generic.ArrayObject([generic.FloatObject(x) for x in (0, 0, width, height)]),
+            # Decimal strings avoid PyPDF2 expanding binary floats into very
+            # long literals that stricter PDF editors reject when reopening.
+            N('/BBox'): generic.ArrayObject([generic.FloatObject(str(round(x, 6))) for x in (0, 0, width, height)]),
             N('/Resources'): D({N('/Font'): D({N('/F1'): font_ref})})})
         if rotation == 90:
-            stream[N('/Matrix')] = generic.ArrayObject([generic.FloatObject(x) for x in (0, 1, -1, 0, height, 0)])
+            stream[N('/Matrix')] = generic.ArrayObject([generic.FloatObject(str(round(x, 6))) for x in (0, 1, -1, 0, height, 0)])
         widget[N('/AP')] = D({N('/N'): writer._add_object(stream)})
         widget[N('/V')] = generic.TextStringObject(text)
         widget[N('/DV')] = generic.TextStringObject(text)
