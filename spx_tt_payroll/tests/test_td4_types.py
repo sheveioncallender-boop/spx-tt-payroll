@@ -79,12 +79,17 @@ class TestTD4Types(TransactionCase):
             self.assertTrue(all(not int(widget.get('/Ff', 0)) & 1 for widget in widgets.values()))
             self.assertFalse(fixed.pages[0].get('/Annots'))
             self.assertNotIn('/AcroForm', fixed.trailer['/Root'])
-            if line.certificate_type != 'Income':
+            if line.certificate_type == 'Pension':
                 self.assertIn(line.certificate_type.upper(), editable.pages[0].extract_text())
                 self.assertIn(line.certificate_type.upper(), fixed.pages[0].extract_text())
             template = 'td4_severance.pdf' if line.certificate_type == 'Severance' else 'td4.pdf'
             with file_open('spx_tt_payroll/reports/forms/' + template, 'rb') as stream:
                 original = PdfReader(stream, strict=False)
+                if line.certificate_type != 'Pension':
+                    # The official SEVERANCE label uses an embedded encoding
+                    # that older PyPDF2 cannot extract as Unicode. Preserve its
+                    # original page content exactly instead of guessing glyphs.
+                    self.assertEqual(editable.pages[0].get_contents().get_data(), original.pages[0].get_contents().get_data())
                 images = [obj.get_object().get_data() for obj in original.pages[0]['/Resources']['/XObject'].values() if obj.get_object().get('/Subtype') == '/Image']
             actual = [obj.get_object().get_data() for obj in editable.pages[0]['/Resources']['/XObject'].values() if obj.get_object().get('/Subtype') == '/Image']
             self.assertEqual(images, actual)

@@ -64,6 +64,10 @@ def render_td4(template, values, editable=True, pension=False):
         stamp.save()
         reader.pages[0].merge_page(PdfReader(BytesIO(label.getvalue()), strict=False).pages[0])
     writer.clone_document_from_reader(reader)
+    # PyPDF2 2.x clones the catalog but leaves /Pages pointing to the
+    # reader's original tree. Use the writer's imported pages so added
+    # content (the permitted pension label) survives editable exports too.
+    writer._root_object[N('/Pages')] = writer._pages
     page = writer.pages[0]
     form = writer._root_object['/AcroForm']
     form[N('/NeedAppearances')] = generic.BooleanObject(False)
