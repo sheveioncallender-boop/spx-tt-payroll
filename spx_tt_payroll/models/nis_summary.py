@@ -131,6 +131,9 @@ class NISSummary(models.Model):
         if not self.env.user.has_group('spx_tt_payroll.group_tt_payroll_manager'):
             raise AccessError(_('Only a Payroll Manager can create NI187 preparations.'))
         for vals in vals_list:
+            # Odoo may send an empty editable one-to-many when saving a new form.
+            if 'month_ids' in vals and not vals['month_ids']:
+                vals.pop('month_ids')
             if self.env.context.get('ni187') is not _INTERNAL and set(vals) - INPUTS - {'company_id', 'date_from', 'date_to'}:
                 raise UserError(_('Create the summary, then use Load Contributions.'))
             company = self.env['res.company'].browse(vals.get('company_id', self.env.company.id))

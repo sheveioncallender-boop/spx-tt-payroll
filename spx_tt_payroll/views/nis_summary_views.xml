@@ -41,7 +41,7 @@
         <notebook>
           <page string="Contribution Months">
             <p>Contributions are saved payroll amounts. Enter penalties and interest only from supporting records. Zero amounts also need verification; they are not calculated from today's date.</p>
-            <field name="month_ids" readonly="state != 'draft'">
+            <field name="month_ids" readonly="not source_hash or state != 'draft'">
               <list editable="bottom" create="false" delete="false">
                 <field name="currency_id" column_invisible="1"/><field name="date_from"/><field name="date_to"/><field name="employee_count"/>
                 <field name="contributions" sum="Contributions"/><field name="penalty" sum="Penalty"/><field name="interest" sum="Interest"/><field name="total" sum="Total"/>
