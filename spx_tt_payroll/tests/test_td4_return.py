@@ -294,8 +294,10 @@ class TestTD4Return(HttpCase):
         run, payroll = self.regular()
         run.action_mark_paid()
         # Upgrade-era record: identity was never stored by that earlier version.
+        payroll.flush_recordset(['locked_identity'])
         self.env.cr.execute('UPDATE spx_tt_payroll_run_employee SET locked_identity = NULL WHERE id = %s', [payroll.id])
         payroll.invalidate_recordset(['locked_identity'])
+        self.assertFalse(payroll.locked_identity)
         report = self.annual()
         before = payroll.read(['write_date', 'locked_summary', 'gross_pay', 'total_deductions', 'net_pay'])
         with patch.object(type(payroll), '_calculate_statutory_items', side_effect=AssertionError('Recalculation')):
