@@ -65,6 +65,22 @@ class TestNISReporting(HttpCase):
         self.assertEqual(data['rows'][0]['weeks'], [366]*5)
         self.assertEqual(data['totals']['total'], 1830)
 
+    def test_open_payslip_does_not_build_approval_reporting_snapshot(self):
+        run=self.env['spx.tt.payroll.run'].with_context(skip_tt_payroll_auto_load=True).create({
+            'pay_frequency_id':self.env.ref('spx_tt_payroll.pay_frequency_monthly').id,
+            'date_start':'2026-01-01','date_end':'2026-01-31','payment_date':'2026-01-31'})
+        line=self.env['spx.tt.payroll.run.employee'].create({'run_id':run.id,'employee_id':self.employee.id})
+        with patch.object(type(line),'_build_nis_reporting_snapshot',side_effect=AssertionError('Approval only')):
+            self.assertEqual(line._payslip_identity()['employee'],self.employee.name)
+
+    def test_ended_employment_requires_verified_last_worked_date(self):
+        self.employee.contract_date_end='2026-01-31'
+        run,line=self.regular()
+        self.assertFalse(line._nis_reporting_data()['complete'])
+        with self.assertRaises(ValidationError):self.allocation(line).action_confirm()
+        self.allocation(line,last_worked='2026-01-30').action_confirm()
+        self.assertEqual(self.wizard()._report_data()['rows'][0]['identity']['last_worked'],'2026-01-30')
+
     def test_off_cycle_contributions_are_incremental(self):
         run, original = self.regular()
         extra, line, _ = self.supplement(run,5000)

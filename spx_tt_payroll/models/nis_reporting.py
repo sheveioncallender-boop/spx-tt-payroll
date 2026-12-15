@@ -67,7 +67,8 @@ class PayrollNISReporting(models.Model):
         employee = self.employee_id
         return dict(name=employee.tt_nis_reporting_name or '', nis=employee.tt_nis_number or '',
                     birth=fields.Date.to_string(employee.birthday) or '',
-                    employed=fields.Date.to_string(employee.contract_date_start) or '', last_worked='')
+                    employed=fields.Date.to_string(employee.contract_date_start) or '', last_worked='',
+                    employment_end=fields.Date.to_string(employee.contract_date_end) or '')
 
     def _nis_reporting_bounds(self):
         original = self.statutory_direction_id.correction_of_id
@@ -82,6 +83,10 @@ class PayrollNISReporting(models.Model):
         """
         self.ensure_one()
         result = dict(version=1, identity=self._nis_reporting_identity(), weeks=[], complete=False, reason='')
+        employment_end = result['identity'].get('employment_end')
+        if employment_end and fields.Date.to_date(employment_end) <= self.run_id.date_end:
+            result['reason'] = _('Employment has ended. Verify the last date worked and weekly reporting allocation against the original records.')
+            return result
         if self.statutory_direction_id:
             result['reason'] = _('A documented determination needs verified weekly reporting allocation.')
             return result
@@ -120,11 +125,8 @@ class PayrollNISReporting(models.Model):
         result.update(weeks=rows, complete=True)
         return result
 
-    def _payslip_identity(self):
-        values = super()._payslip_identity()
-        if self.run_state not in ('approved', 'paid', 'cancelled'):
-            values = dict(values, nis_reporting=self._build_nis_reporting_snapshot())
-        return values
+    def _approval_identity(self):
+        return dict(super()._approval_identity(), nis_reporting=self._build_nis_reporting_snapshot())
 
     def action_verify_nis_allocation(self):
         self.ensure_one()
@@ -194,6 +196,9 @@ class NISAllocationWizard(models.TransientModel):
             raise ValidationError(_('Confirm the checked identity and allocation, with a reason, reference and supporting document.'))
         if self.birth > self.employed or (self.last_worked and self.last_worked < self.employed):
             raise ValidationError(_('Check the birth, employment and last-worked dates.'))
+        employment_end = (line.locked_identity or {}).get('nis_reporting', {}).get('identity', {}).get('employment_end')
+        if employment_end and fields.Date.to_date(employment_end) <= line.run_id.date_end and not self.last_worked:
+            raise ValidationError(_('Employment had ended when this payroll was approved. Verify and enter the last date worked.'))
         start, end = line._nis_reporting_bounds()
         rows = []
         seen = set()
@@ -220,7 +225,7 @@ class NISAllocationWizard(models.TransientModel):
         snapshot = dict(version=1, complete=True, reason='', weeks=sorted(rows, key=lambda r:r['monday']),
                         identity=dict(name=self.reporting_name.strip(), nis=(self.nis_number or '').strip(),
                         birth=self.birth.isoformat(), employed=self.employed.isoformat(),
-                        last_worked=fields.Date.to_string(self.last_worked) or ''))
+                        last_worked=fields.Date.to_string(self.last_worked) or '', employment_end=employment_end or ''))
         revision = self.env['spx.tt.nis.allocation'].sudo().with_context(tt_nis_allocation=_ALLOCATION).create(dict(
             run_employee_id=line.id, reason=self.reason, reference=self.reference,
             evidence=self.evidence, evidence_name=self.evidence_name, snapshot=snapshot,

@@ -143,7 +143,7 @@ class PayrollRunIntegrity(models.Model):
             for line in lines:
                 line.with_context(tt_payroll_workflow=WORKFLOW).write({
                     "locked_summary": line._payslip_summary_values(),
-                    "locked_identity": line._payslip_identity(),
+                    "locked_identity": line._approval_identity(),
                 })
         return self._set_state("approved")
 
@@ -178,6 +178,10 @@ class PayrollEmployeeIntegrity(models.Model):
 
     locked_summary = fields.Json(readonly=True, copy=False)
     locked_identity = fields.Json(readonly=True, copy=False)
+
+    def _approval_identity(self):
+        """Extend approval snapshots without changing open payslip rendering."""
+        return self._payslip_identity()
 
     def _payslip_identity(self):
         self.ensure_one()
