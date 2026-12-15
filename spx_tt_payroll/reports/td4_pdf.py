@@ -70,7 +70,7 @@ def render_td4(template, values, editable=True):
             raise ValueError('The official TD4 template contains an unrecognised field.')
         seen.add(_field_name(widget))
         value = values[key]
-        text = f'{value:.2f}' if key in MONEY else str(value or '')
+        text = f'{value:.2f}' if key in MONEY else str(value if value is not None else '')
         text.encode('cp1252')  # Do not silently substitute missing name glyphs.
         left, bottom, right, top = map(float, widget['/Rect'])
         rotation = int(widget.get('/MK', {}).get('/R', 0))
@@ -145,7 +145,13 @@ def render_td4(template, values, editable=True):
     if not editable:
         page.pop('/Annots', None)
         page.merge_page(PdfReader(BytesIO(flat.getvalue()), strict=False).pages[0])
-        writer._root_object.pop('/AcroForm', None)
+        # PyPDF2 2.x can retain the reader's page tree after clone_document.
+        # A clean writer guarantees that the modified, annotation-free page
+        # is the only output page on all Odoo-supported PDF backends.
+        clean_writer = PdfWriter()
+        clean_writer.add_page(page)
+        clean_writer._root_object.pop('/AcroForm', None)
+        writer = clean_writer
     writer.add_metadata({'/Title': f'TD4 {values["year"]}', '/Creator': 'TT Payroll — Spxcorp Limited'})
     output = BytesIO()
     writer.write(output)

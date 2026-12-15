@@ -32,6 +32,14 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()
 
 
+def source_digest(source):
+    # Current HR names are only labels for legacy/opening records. A later
+    # native HR rename must not invalidate a verified historical certificate.
+    return digest({kind: [{key: value for key, value in row.items()
+                           if key not in ('employee_label', 'employee')} for row in source.get(kind, [])]
+                   for kind in ('payroll', 'openings')})
+
+
 def bir_number(value):
     value = (value or '').strip()
     if not re.fullmatch(r'(?:[0-9]{7}|[0-9]{10})', value) or len(set(value)) == 1:
@@ -209,7 +217,7 @@ class TD4Return(models.Model):
                 raise UserError(_('Payroll %s does not reconcile with its saved items.', line.run_id.name))
             sources.append(dict(id=line.id, employee_id=line.employee_id.id, payroll=line.run_id.name,
                 pay_date=str(line.run_id.payment_date), state=line.run_id.state,
-                identity=line.locked_identity or {},
+                identity=line.locked_identity or {}, employee_label=line.employee_id.name if not line.locked_identity else '',
                 gross=line.gross_pay,
                 paye=sum(i.amount for i in items if i.statutory_code == 'paye'),
                 nis=sum(i.amount for i in items if i.statutory_code == 'employee_nis'),
@@ -257,17 +265,17 @@ class TD4Return(models.Model):
             totals['excluded'] += sum(o['opening_gross']-o['opening_taxable_earnings'] for o in openings)
             self.env['spx.tt.td4.line'].with_context(tt_td4=_INTERNAL).create(dict(
                 return_id=self.id, employee_id=employee_id, source=data,
-                employee_name=identity.get('employee') or (openings[0]['employee'] if openings else ''),
+                employee_name=identity.get('employee') or (rows[-1]['employee_label'] if rows else openings[0]['employee']),
                 employee_address=identity.get('td4_address', ''), employee_bir=identity.get('bir', ''),
                 employee_nis=identity.get('nis', ''), remuneration=totals['gross'],
                 **{'source_'+key: self.currency_id.round(val) for key, val in totals.items()}))
-        self.with_context(tt_td4=_INTERNAL).write({'source_hash': digest(source),
+        self.with_context(tt_td4=_INTERNAL).write({'source_hash': source_digest(source),
             'prepared_by': self.env.user.id, 'prepared_at': fields.Datetime.now()})
-        self._audit(_('Annual payroll loaded'), {'employees': len(groups), 'source_hash': digest(source), 'scope': self.source_scope})
+        self._audit(_('Annual payroll loaded'), {'employees': len(groups), 'source_hash': source_digest(source), 'scope': self.source_scope})
         return True
 
     def _assert_current(self):
-        if not self.source_hash or digest(self._source()) != self.source_hash:
+        if not self.source_hash or source_digest(self._source()) != self.source_hash:
             raise UserError(_('Payroll or opening balances have changed since preparation. Reload the draft or create a revision; earlier certificates remain preserved.'))
 
     def _validate_employer(self):
@@ -301,7 +309,7 @@ class TD4Return(models.Model):
     def action_revision(self):
         self.ensure_one()
         self._lock()
-        values = self.copy_data()[0]
+        values = self.with_context(bin_size=False).copy_data()[0]
         values.update(previous_id=self.id, revision_reason=False, state='draft', source_hash=False)
         revision = self.with_context(tt_td4=_INTERNAL).create(values)
         revision.action_load_payroll()
@@ -309,7 +317,7 @@ class TD4Return(models.Model):
         old = {line.employee_id.id: line for line in self.line_ids}
         for line in revision.line_ids:
             previous = old.get(line.employee_id.id)
-            if previous and digest(previous.source) == digest(line.source):
+            if previous and source_digest(previous.source) == source_digest(line.source):
                 line.write({key: previous[key] for key in ANNUAL_INPUTS})
         self._audit(_('New annual return revision created'), {'revision_id': revision.id})
         return {'type': 'ir.actions.act_window', 'res_model': self._name, 'res_id': revision.id, 'view_mode': 'form', 'target': 'current'}
@@ -380,6 +388,7 @@ class TD4Line(models.Model):
 
     return_id = fields.Many2one('spx.tt.td4.return', required=True, ondelete='restrict', index=True)
     company_id = fields.Many2one(related='return_id.company_id', store=True, index=True)
+    return_state = fields.Selection(related='return_id.state')
     currency_id = fields.Many2one(related='return_id.currency_id')
     employee_id = fields.Many2one('hr.employee', required=True, ondelete='restrict', check_company=True)
     employee_name = fields.Char(required=True, string='Name on Certificate')
@@ -395,6 +404,7 @@ class TD4Line(models.Model):
     source_other = fields.Monetary(readonly=True, string='Saved Other Deductions')
     source_employer_other = fields.Monetary(readonly=True, string='Saved Employer Contributions other than NIS')
     source_html = fields.Html(compute='_compute_source_html')
+    source_checks = fields.Text(compute='_compute_source_html')
     td1_deductions = fields.Monetary(string='(1) Total Deductions as per TD1')
     weeks_employed = fields.Integer(string='(2) Weeks Employed')
     remuneration = fields.Monetary(string='(3) Remuneration before Deductions')
@@ -431,7 +441,23 @@ class TD4Line(models.Model):
     @api.depends('source')
     def _compute_source_html(self):
         for line in self:
-            line.source_html = self.env['ir.qweb']._render('spx_tt_payroll.td4_source_content', {'source': line.source or {}})
+            source = line.source or {}
+            rows = source.get('payroll', [])
+            warnings = []
+            if source.get('openings'):
+                warnings.append(_('Opening balances are included. Verify their original records and annual classification.'))
+            if any(not row['identity'].get('td4_address') for row in rows):
+                warnings.append(_('An address was not saved on every payroll. Verify the residential address from annual supporting records.'))
+            if any(not row['identity'].get('statutory_identity_version') for row in rows):
+                warnings.append(_('Historical statutory identity is incomplete. Any suggested employee name is only a workspace label until verified.'))
+            if len({(row['identity'].get('bir'), row['identity'].get('nis')) for row in rows}) > 1:
+                warnings.append(_('Saved BIR/NIS identifiers differ between payrolls. Confirm the correct registered identifiers.'))
+            if any(row['excluded'] for row in rows):
+                warnings.append(_('PAYE-excluded earnings need their own annual classification; exclusion is not approval for a non-taxed benefit.'))
+            if any(row[key] < 0 for row in rows for key in ('gross', 'paye', 'nis', 'hs')):
+                warnings.append(_('Correction amounts are included. Check their filing year and supporting determination.'))
+            line.source_checks = '\n'.join(warnings)
+            line.source_html = self.env['ir.qweb']._render('spx_tt_payroll.td4_source_content', {'source': source})
 
     @api.model_create_multi
     def create(self, values):
@@ -499,7 +525,7 @@ class TD4Line(models.Model):
         self.return_id._audit(_('Employee certificate verified'), {'employee': self.employee_name,
             'gross': self.gross_earnings, 'paye': self.paye, 'nis': self.nis, 'hs': self.hs,
             'note': self.verification_note, 'evidence_name': self.evidence_name,
-            'evidence_sha256': hashlib.sha256(base64.b64decode(self.evidence)).hexdigest()})
+            'evidence_sha256': hashlib.sha256(base64.b64decode(self.with_context(bin_size=False).evidence)).hexdigest()})
         return True
 
     def _pdf(self, editable):

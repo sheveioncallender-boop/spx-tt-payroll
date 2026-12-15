@@ -28,7 +28,7 @@ jobs:
       - name: Test annual tax projection
         run: python3 -m unittest discover -s checks -p 'test_projection.py' -v
       - name: Install and test on Odoo 19 Community
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: |
           set -o pipefail
           mkdir -p test-results

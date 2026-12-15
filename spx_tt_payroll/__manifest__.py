@@ -24,7 +24,9 @@ payrolls; automatic employee loading; Odoo Attendance and Time Off integration;
 attendance-based salary proration; paid and unpaid leave processing; recurring
 earnings, allowances, deductions, and loans; guided payroll issues; permanent
 audit history for payable-hours adjustments; current and year-to-date totals;
-modern Trinidad and Tobago payslips; a live payroll dashboard; multi-company
+modern Trinidad and Tobago payslips; payroll registers and reconciliations;
+NI184 contribution reporting; original IRD TD4 PDF certificates and annual
+PAYE supplementary CSV preparation; a live payroll dashboard; multi-company
 support; and compatibility with Odoo 19 Community and Enterprise.
 
 The module remains independent from Accounting and the Trinidad accounting

@@ -1,5 +1,6 @@
 """Annual source reconciliation, actual Ministry PDF, exports and history."""
 import base64
+import calendar
 from datetime import date
 from io import BytesIO
 from unittest.mock import patch
@@ -47,7 +48,7 @@ class TestTD4Return(HttpCase):
             'verification_note': 'Synthetic annual evidence: verified Income, identity, TD1, actual employment/HS weeks and classifications.',
             'evidence': base64.b64encode(b'SYNTHETIC QA ONLY - not a filing or tax determination'),
             'evidence_name': 'synthetic-annual-evidence.txt'}, **values))
-        certificate.action_verify()
+        certificate.with_context(bin_size=True).action_verify()
 
     def ready(self):
         run, payroll = self.regular()
@@ -215,7 +216,7 @@ class TestTD4Return(HttpCase):
         report, run, payroll = self.ready()
         revision = self.env['spx.tt.td4.return'].browse(report.action_revision()['res_id'])
         revision.revision_reason = 'Synthetic multi-employee export'
-        second_employee = self.employee.copy({'name': 'Second TD4 QA', 'tt_bir_number': '2345678'})
+        second_employee = self.env['hr.employee'].create({'name': 'Second TD4 QA', 'company_id': self.env.company.id, 'tt_bir_number': '2345678'})
         # Isolated immutable annual source fixture; no production RPC can create lines.
         data = revision.line_ids.copy_data()[0]
         data.update(employee_id=second_employee.id, employee_name='Second TD4 QA')
@@ -287,6 +288,60 @@ class TestTD4Return(HttpCase):
         self.verify(report.line_ids, employee_address='Extremely long address ' * 100)
         with self.assertRaises(UserError): report.action_finalize()
         self.assertEqual(report.state, 'draft')
+
+
+    def test_report_never_recalculates_and_legacy_identity_needs_review(self):
+        run, payroll = self.regular()
+        run.action_mark_paid()
+        # Upgrade-era record: identity was never stored by that earlier version.
+        self.env.cr.execute('UPDATE spx_tt_payroll_run_employee SET locked_identity = NULL WHERE id = %s', [payroll.id])
+        payroll.invalidate_recordset(['locked_identity'])
+        report = self.annual()
+        before = payroll.read(['write_date', 'locked_summary', 'gross_pay', 'total_deductions', 'net_pay'])
+        with patch.object(type(payroll), '_calculate_statutory_items', side_effect=AssertionError('Recalculation')):
+            report.action_load_payroll()
+            certificate = report.line_ids
+            self.assertEqual(certificate.employee_name, self.employee.name)
+            self.assertFalse(certificate.employee_bir)
+            self.assertIn('Historical statutory identity', certificate.source_checks)
+        self.assertEqual(payroll.read(['write_date', 'locked_summary', 'gross_pay', 'total_deductions', 'net_pay']), before)
+
+    def test_full_year_paid_payroll_reconciles_to_52_contribution_weeks(self):
+        saved_paye = 0
+        for month in range(1, 13):
+            start = date(2026, month, 1)
+            end = date(2026, month, calendar.monthrange(2026, month)[1])
+            run, payroll = self.regular(start=str(start), end=str(end))
+            run.action_mark_paid()
+            saved_paye += payroll.paye_amount
+        report = self.annual(rounding_reference='Synthetic cents-format test')
+        report.action_load_payroll()
+        certificate = report.line_ids
+        self.assertEqual(certificate.source_gross, 114000)
+        self.assertEqual(certificate.nis, 6344)
+        self.assertEqual(certificate.hs, 429)
+        self.assertAlmostEqual(certificate.paye, saved_paye, places=2)
+        self.verify(certificate, weeks_employed=52, hs_high_weeks=52)
+        report.action_finalize()
+        row = report._csv().decode().strip().split(',')
+        self.assertEqual(row[16], '114000.00')
+        self.assertEqual(row[20], '6344.00')
+        self.assertEqual(row[22:26], ['52', '52', '0', '429.00'])
+
+    def test_mixed_health_rates_from_verified_annual_opening_records(self):
+        profile = self.env['spx.tt.employee.statutory.profile'].create({
+            'employee_id': self.employee.id, 'opening_ytd_year': 2026,
+            'opening_ytd_date': '2026-12-31', 'opening_gross': 10000,
+            'opening_taxable_earnings': 10000, 'opening_employee_nis': 400,
+            'opening_health_surcharge': 213})
+        report = self.annual(rounding_reference='Synthetic mixed-rate test')
+        report.action_load_payroll()
+        certificate = report.line_ids
+        certificate.write({'employee_bir': '1234567', 'employee_address': '1 Test Street'})
+        self.verify(certificate, weeks_employed=30, hs_high_weeks=20, hs_low_weeks=10)
+        report.action_finalize()
+        self.assertEqual(certificate.hs_weeks, 30)
+        self.assertEqual(report._csv().decode().strip().split(',')[22:26], ['30', '20', '10', '213.00'])
 
     def test_http_downloads_are_real_pdf_files(self):
         report, run, payroll = self.ready()

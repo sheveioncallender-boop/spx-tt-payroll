@@ -7,17 +7,18 @@
             <form string="Employee TD4" create="false" delete="false" duplicate="false">
                 <header>
                     <button name="action_verify" type="object" string="Verify Certificate" class="btn-primary" invisible="verified_at" groups="spx_tt_payroll.group_tt_payroll_manager"/>
-                    <button name="action_editable_pdf" type="object" string="Download Editable TD4" invisible="not verified_at"/>
-                    <button name="action_print_pdf" type="object" string="Print TD4" invisible="not verified_at"/>
+                    <button name="action_editable_pdf" type="object" string="Download Editable TD4" invisible="return_state != 'ready'"/>
+                    <button name="action_print_pdf" type="object" string="Print TD4" invisible="return_state != 'ready'"/>
                 </header>
                 <sheet>
                     <h1><field name="employee_name" readonly="verified_at"/></h1>
                     <group>
-                        <field name="return_id" readonly="1"/>
+                        <field name="return_id" readonly="1"/><field name="return_state" invisible="1"/>
                         <field name="employee_id" readonly="1"/>
                         <field name="company_id" invisible="1"/><field name="currency_id" invisible="1"/>
                     </group>
                     <div class="alert alert-info" role="alert">Income TD4 — saved payroll figures are filled automatically. Confirm the annual classifications, TD1 deductions and actual weeks from supporting records. No payroll or native employee record is changed here.</div>
+                    <div class="alert alert-warning" role="alert" invisible="not source_checks"><field name="source_checks" nolabel="1"/></div>
                     <notebook>
                         <page string="Certificate">
                             <group>
