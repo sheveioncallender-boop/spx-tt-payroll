@@ -282,12 +282,12 @@
                                 </div>
                             </div>
                             <div class="o_tt_report_links">
-                                <button name="action_open_payroll_runs" type="object" string="Payroll Register" class="btn-link" icon="fa-table"/>
+                                <button name="action_report_register" type="object" invisible="not has_current_run" string="Payroll Register" class="btn-link" icon="fa-table"/>
                                 <button name="action_open_statutory_breakdown" type="object" string="Statutory Breakdown" class="btn-link" icon="fa-calculator" invisible="not has_current_run"/>
                                 <button name="action_open_settings" type="object" string="Payroll Settings" class="btn-link" icon="fa-cog" groups="spx_tt_payroll.group_tt_payroll_manager"/>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_open_payroll_runs" type="object" string="View Reports" class="btn-link"/>
+                                <button name="action_report_summary" type="object" string="View Reports" class="btn-link"/>
                             </div>
                         </section>
                     </div>

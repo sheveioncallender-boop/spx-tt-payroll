@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="spx_tt_payroll.PayrollReports">
+        <WithSearch resModel="'spx.tt.payroll.run.employee'" searchViewId="start.search_view_id"
+                    searchMenuTypes="['filter', 'favorite']" loadIrFilters="true" activateFavorite="false"
+                    globalState="props.globalState">
+            <PayrollStatement wizardId="start.id"/>
+        </WithSearch>
+    </t>
+    <t t-name="spx_tt_payroll.PayrollStatement">
+        <div class="o_action o_tt_reports_action">
+            <Layout display="{controlPanel: {}}">
+                <t t-set-slot="layout-buttons">
+                    <button type="button" class="btn btn-primary" t-on-click="() => this.perform('action_print_pdf')" t-att-disabled="state.pending || state.failed || !state.report?.html">Print PDF</button>
+                    <button type="button" class="btn btn-secondary" t-on-click="() => this.perform('action_export_xlsx')" t-att-disabled="state.pending || state.failed || !state.report?.html">Export Excel</button>
+                </t>
+                <t t-set-slot="layout-actions"><SearchBar autofocus="false"/></t>
+                <div t-if="state.report" class="o_tt_reports_page">
+                    <t t-set="r" t-value="state.report"/>
+                    <div class="o_tt_reports_toolbar">
+                        <Dropdown disabled="!!state.pending">
+                            <button type="button" class="btn btn-secondary dropdown-toggle" title="Choose report"><i class="fa fa-file-text-o me-2" aria-hidden="true"/><t t-esc="r.title"/></button>
+                            <t t-set-slot="content">
+                                <DropdownItem t-foreach="r.kinds" t-as="item" t-key="item[0]" onSelected="() => this.refresh(item[0])" class="{ selected: item[0] === r.kind }"><t t-esc="item[1]"/></DropdownItem>
+                            </t>
+                        </Dropdown>
+                        <Dropdown disabled="!!state.pending">
+                            <button type="button" class="btn btn-secondary dropdown-toggle" title="Report period"><i class="fa fa-calendar me-2" aria-hidden="true"/><t t-esc="r.period"/></button>
+                            <t t-set-slot="content">
+                                <DropdownItem t-if="r.kind !== 'annual'" onSelected="() => this.refresh(false, 'this_month')">This month</DropdownItem>
+                                <DropdownItem t-if="r.kind !== 'annual'" onSelected="() => this.refresh(false, 'last_month')">Last month</DropdownItem>
+                                <DropdownItem t-if="r.kind !== 'nis'" onSelected="() => this.refresh(false, 'this_year')">This year</DropdownItem>
+                                <DropdownItem t-if="r.kind !== 'nis'" onSelected="() => this.refresh(false, 'last_year')">Last year</DropdownItem>
+                                <DropdownItem onSelected="() => this.options()">Custom period…</DropdownItem>
+                            </t>
+                        </Dropdown>
+                        <button type="button" class="btn btn-secondary" t-on-click="options" t-att-disabled="state.pending"><i class="fa fa-sliders me-2" aria-hidden="true"/>Options</button>
+                        <button t-if="['annual','statutory'].includes(r.kind)" class="btn btn-link" t-on-click="() => this.perform('action_td4_returns')">TD4 &amp; Annual PAYE</button>
+                        <button t-if="r.kind === 'nis'" class="btn btn-link" t-on-click="() => this.perform('action_nis_summaries')">NI187 Summaries</button>
+                        <button t-if="r.kind === 'nis'" class="btn btn-link" t-on-click="() => this.perform('action_print_ni184')" t-att-disabled="!r.html">Print NI184</button>
+                    </div>
+                    <section class="o_tt_report_paper bg-view" t-att-aria-busy="state.pending ? 'true' : 'false'">
+                        <h1 t-esc="r.title"/>
+                        <div class="text-muted mb-3"><t t-esc="r.company"/> · <t t-esc="r.currency"/> · <t t-esc="r.status"/><t t-if="r.runs"> · <t t-esc="r.runs"/></t></div>
+                        <p t-if="state.failed" role="status">The report could not be updated. Adjust your search and try again.</p>
+                        <p t-elif="r.message" class="text-muted my-4" role="status" t-esc="r.message"/>
+                        <div t-else="" class="o_tt_report_preview" t-out="reportBody"/>
+                    </section>
+                </div>
+            </Layout>
+        </div>
+    </t>
+</templates>

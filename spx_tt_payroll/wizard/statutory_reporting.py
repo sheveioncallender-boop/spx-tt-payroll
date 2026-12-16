@@ -134,7 +134,7 @@ class StatutoryReporting(models.TransientModel):
             paid_totals=totals([r for r in data['rows'] if r['paid']]),
             unpaid_totals=totals([r for r in data['rows'] if not r['paid']]),
             statutory_checks=checks, opening_balances=[],
-            partial_scope=bool(self.run_ids or self.employee_id or self.department_id
+            partial_scope=bool(self.search_domain or self.run_ids or self.employee_id or self.department_id
                                or self.pay_frequency_id or self.payroll_group_id))
         if self.report_kind == 'annual':
             # These are live migration balances, not approved payment records.

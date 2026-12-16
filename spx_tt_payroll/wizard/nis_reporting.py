@@ -59,7 +59,7 @@ class NISReporting(models.TransientModel):
                               ('run_id.payroll_group_id', self.payroll_group_id)]:
             if record:
                 domain.append((field, 'in', record.ids))
-        lines = self.env['spx.tt.payroll.run.employee'].search(domain, order='run_id,id')
+        lines = self.env['spx.tt.payroll.run.employee'].search(domain + (self.search_domain or []), order='run_id,id')
         dates = [day.isoformat() for day in monday_dates(self.date_from, self.date_to)]
         checks, detail, unresolved, grouped = [], [], [], defaultdict(list)
         def check(employee, run, message):
@@ -118,7 +118,7 @@ class NISReporting(models.TransientModel):
                 check(', '.join(names), '', _('The same NIS number is assigned to different employees. Verify their registration records.'))
         if unresolved:
             check('', '', _('Totals below include verified allocations only. Unallocated payroll amounts may cover other contribution months and are listed separately.'))
-        filtered = bool(self.run_ids or self.employee_id or self.department_id or self.pay_frequency_id
+        filtered = bool(self.search_domain or self.run_ids or self.employee_id or self.department_id or self.pay_frequency_id
                         or self.payroll_group_id or self.payroll_status != 'completed')
         if filtered:
             check('', '', _('This report is filtered. It is not a complete company NI184.'))
@@ -130,7 +130,8 @@ class NISReporting(models.TransientModel):
         return dict(kind='nis', title=_('NIS / NI184 Contribution Report'), company=company, currency=self.currency_id,
                     date_from=self.date_from, date_to=self.date_to, dates=dates,
                     filters=_('%s to %s · Contribution Mondays · %s') % (self.date_from, self.date_to,
-                        dict(self._fields['payroll_status']._description_selection(self.env))[self.payroll_status]),
+                        dict(self._fields['payroll_status']._description_selection(self.env))[self.payroll_status])
+                        + (' · ' + (self.search_caption or _('Filtered calculations')) if self.search_domain else ''),
                     rows=sorted(rows, key=lambda r:(r['identity'].get('name') or r['employee']).casefold()),
                     details=detail, checks=checks, unresolved=unresolved, totals=totals,
                     ready=not checks, filtered=filtered)

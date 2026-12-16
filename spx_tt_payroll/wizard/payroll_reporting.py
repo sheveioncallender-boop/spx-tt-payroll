@@ -61,7 +61,7 @@ class PayrollReporting(models.TransientModel):
     def write(self, vals):
         # The form omits readonly outputs when saving an onchange. Invalidate
         # them with the filters, even if the next report action finds no data.
-        if not vals.keys().isdisjoint(REPORT_FILTERS):
+        if not vals.keys().isdisjoint((*REPORT_FILTERS, "search_domain", "search_caption")):
             vals = dict(vals, preview_html=False, export_file=False, export_filename=False)
         return super().write(vals)
 
@@ -102,7 +102,7 @@ class PayrollReporting(models.TransientModel):
             line_domain.append(('employee_id', '=', self.employee_id.id))
         if self.department_id:
             line_domain.append(('department_id', '=', self.department_id.id))
-        lines = self.env['spx.tt.payroll.run.employee'].search(line_domain, order='run_id, id')
+        lines = self.env['spx.tt.payroll.run.employee'].search(line_domain + (self.search_domain or []), order='run_id, id')
         if not lines and not self._allow_empty_report():
             raise UserError(_('No employee payroll calculations match these filters. Check the pay dates and payroll status.'))
         round_money = self.currency_id.round
@@ -166,6 +166,8 @@ class PayrollReporting(models.TransientModel):
                              (_('Pay frequency'), self.pay_frequency_id.name), (_('Payroll group'), self.payroll_group_id.name)):
             if value:
                 filters.append(f'{label}: {value}')
+        if self.search_domain:
+            filters.append(self.search_caption or _('Filtered calculations'))
         if self.run_ids:
             filters.append(_('Selected payrolls: %s') % ', '.join(self.run_ids.mapped('name')))
         return dict(title=_('Payroll Register') if self.report_kind == 'register' else _('Payroll Summary'),
@@ -291,4 +293,4 @@ class PayrollRunReporting(models.Model):
             'date_from': min(self.mapped('payment_date')), 'date_to': max(self.mapped('payment_date')),
             'run_ids': [(6, 0, self.ids)],
             'payroll_status': 'all' if any(run.state in DRAFT_STATES for run in self) else 'completed'})
-        return wizard._reopen()
+        return wizard._workspace_action()
