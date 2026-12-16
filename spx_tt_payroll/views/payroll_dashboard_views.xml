@@ -29,7 +29,7 @@
                         </div>
                     </div>
 
-                    <section class="o_tt_dashboard_control_bar" invisible="not has_current_run">
+                    <section class="bg-view o_tt_dashboard_control_bar" invisible="not has_current_run">
                         <div class="o_tt_control_identity">
                             <span class="o_tt_control_label">Dashboard Payroll</span>
                             <strong><field name="run_name" nolabel="1" readonly="1"/></strong>
@@ -45,7 +45,7 @@
                     </section>
 
                     <div class="o_tt_dashboard_grid">
-                        <section class="o_tt_dashboard_card o_tt_card_primary">
+                        <section class="bg-view o_tt_dashboard_card o_tt_card_primary">
                             <div class="o_tt_card_header">
                                 <div class="o_tt_card_icon"><i class="fa fa-calendar-check-o"/></div>
                                 <div>
@@ -88,7 +88,7 @@
                             </div>
                         </section>
 
-                        <section class="o_tt_dashboard_card o_tt_card_attention">
+                        <section class="bg-view o_tt_dashboard_card o_tt_card_attention">
                             <div class="o_tt_card_header">
                                 <div class="o_tt_card_icon"><i class="fa fa-exclamation-circle"/></div>
                                 <div>
@@ -126,7 +126,7 @@
                             </div>
                         </section>
 
-                        <section class="o_tt_dashboard_card o_tt_card_employees">
+                        <section class="bg-view o_tt_dashboard_card o_tt_card_employees">
                             <div class="o_tt_card_header">
                                 <div class="o_tt_card_icon"><i class="fa fa-users"/></div>
                                 <div>
@@ -158,7 +158,7 @@
                             </div>
                         </section>
 
-                        <section class="o_tt_dashboard_card o_tt_card_attendance">
+                        <section class="bg-view o_tt_dashboard_card o_tt_card_attendance">
                             <div class="o_tt_card_header">
                                 <div class="o_tt_card_icon"><i class="fa fa-clock-o"/></div>
                                 <div>
@@ -183,7 +183,7 @@
                             </div>
                         </section>
 
-                        <section class="o_tt_dashboard_card o_tt_card_statutory">
+                        <section class="bg-view o_tt_dashboard_card o_tt_card_statutory">
                             <div class="o_tt_card_header">
                                 <div class="o_tt_card_icon"><i class="fa fa-university"/></div>
                                 <div>
@@ -203,7 +203,7 @@
                             </div>
                         </section>
 
-                        <section class="o_tt_dashboard_card o_tt_card_cost">
+                        <section class="bg-view o_tt_dashboard_card o_tt_card_cost">
                             <div class="o_tt_card_header">
                                 <div class="o_tt_card_icon"><i class="fa fa-line-chart"/></div>
                                 <div>
@@ -226,7 +226,7 @@
                             </div>
                         </section>
 
-                        <section class="o_tt_dashboard_card o_tt_card_payments">
+                        <section class="bg-view o_tt_dashboard_card o_tt_card_payments">
                             <div class="o_tt_card_header">
                                 <div class="o_tt_card_icon"><i class="fa fa-bank"/></div>
                                 <div>
@@ -249,7 +249,7 @@
                             </div>
                         </section>
 
-                        <section class="o_tt_dashboard_card o_tt_card_payslips">
+                        <section class="bg-view o_tt_dashboard_card o_tt_card_payslips">
                             <div class="o_tt_card_header">
                                 <div class="o_tt_card_icon"><i class="fa fa-file-text-o"/></div>
                                 <div>
@@ -273,7 +273,7 @@
                             </div>
                         </section>
 
-                        <section class="o_tt_dashboard_card o_tt_card_reports">
+                        <section class="bg-view o_tt_dashboard_card o_tt_card_reports">
                             <div class="o_tt_card_header">
                                 <div class="o_tt_card_icon"><i class="fa fa-bar-chart"/></div>
                                 <div>
@@ -292,7 +292,7 @@
                         </section>
                     </div>
 
-                    <section class="o_tt_dashboard_trend">
+                    <section class="bg-view o_tt_dashboard_trend">
                         <div class="o_tt_recent_runs_header">
                             <div>
                                 <h2>Payroll Cost Trend</h2>
@@ -303,7 +303,7 @@
                         <field name="payroll_trend_html" widget="html" nolabel="1" readonly="1"/>
                     </section>
 
-                    <section class="o_tt_recent_runs">
+                    <section class="bg-view o_tt_recent_runs">
                         <div class="o_tt_recent_runs_header">
                             <div>
                                 <h2>Recent Payroll Runs</h2>

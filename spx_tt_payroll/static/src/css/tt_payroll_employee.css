@@ -17,7 +17,7 @@
 .o_tt_payroll_setup_panel { min-width: 8rem; }
 .o_tt_payroll_caption, .o_tt_payroll_attention_count {
     display: block;
-    color: var(--bs-secondary-color, inherit);
+    color: var(--secondary-color, inherit);
     font-size: .9rem;
 }
 .o_tt_payroll_summary_grid {
@@ -29,7 +29,7 @@
 .o_tt_payroll_summary_card {
     min-width: 0;
     padding: .65rem .8rem;
-    border: 1px solid var(--border-color, var(--bs-border-color));
+    border: 1px solid var(--border-color);
     border-radius: var(--border-radius, .25rem);
 }
 .o_tt_payroll_summary_value {
@@ -38,6 +38,6 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
-.o_tt_payroll_net_card .o_tt_payroll_summary_value { color: var(--o-brand-primary, inherit); }
+.o_tt_payroll_net_card .o_tt_payroll_summary_value { color: var(--primary); }
 .o_tt_payroll_attention_button { display: inline-flex; padding-inline: 0; }
 .o_tt_payroll_attention_wizard .o_list_table td { vertical-align: middle; }

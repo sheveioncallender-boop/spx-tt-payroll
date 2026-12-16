@@ -16,7 +16,7 @@
 .o_tt_dashboard_heading h1, .o_tt_recent_runs_header h2, .o_tt_card_header h3 { margin: 0; }
 .o_tt_dashboard_heading p, .o_tt_recent_runs_header p {
     margin: .25rem 0 0;
-    color: var(--bs-secondary-color, var(--text-muted));
+    color: var(--secondary-color, inherit);
 }
 .o_tt_dashboard_grid {
     display: grid;
@@ -26,8 +26,7 @@
 .o_tt_dashboard_card, .o_tt_dashboard_control_bar, .o_tt_dashboard_trend, .o_tt_recent_runs {
     min-width: 0;
     padding: 1rem 1.25rem;
-    background-color: var(--o-view-background-color, var(--bs-body-bg));
-    border: 1px solid var(--border-color, var(--bs-border-color));
+    border: 1px solid var(--border-color);
     border-radius: var(--border-radius, .25rem);
 }
 .o_tt_dashboard_control_bar { margin-bottom: 1rem; }
@@ -35,11 +34,11 @@
 .o_tt_control_progress { flex: 0 1 14rem; }
 .o_tt_control_label, .o_tt_control_progress > span, .o_tt_card_header span, .o_tt_run_meta,
 .o_tt_control_identity > span:last-child, .o_tt_trend_label {
-    color: var(--bs-secondary-color, var(--text-muted));
+    color: var(--secondary-color, inherit);
 }
 .o_tt_dashboard_card { display: flex; flex-direction: column; gap: .65rem; }
 .o_tt_card_header { display: flex; align-items: baseline; gap: .6rem; }
-.o_tt_card_icon { color: var(--bs-secondary-color, var(--text-muted)); }
+.o_tt_card_icon { color: var(--secondary-color, inherit); }
 .o_tt_card_header h3, .o_tt_recent_runs_header h2 { font-size: 1.15rem; font-weight: 600; }
 .o_tt_card_header span { display: block; margin-top: .1rem; }
 .o_tt_card_body, .o_tt_progress_stack, .o_tt_card_stats, .o_tt_report_links {
@@ -68,8 +67,8 @@
     gap: .65rem;
 }
 .o_tt_dashboard_kpis > div, .o_tt_alert_level { display: grid; align-content: start; gap: .15rem; }
-.o_tt_dashboard_kpis span, .o_tt_alert_level span { color: var(--bs-secondary-color, var(--text-muted)); }
-.o_tt_metric_row { padding-block: .25rem; border-bottom: 1px solid var(--border-color, var(--bs-border-color)); }
+.o_tt_dashboard_kpis span, .o_tt_alert_level span { color: var(--secondary-color, inherit); }
+.o_tt_metric_row { padding-block: .25rem; border-bottom: 1px solid var(--border-color); }
 .o_tt_cost_summary > span { flex: 1 1 7rem; }
 .o_tt_card_actions { margin-top: auto; padding-top: .35rem; }
 .o_tt_card_actions .btn-link, .o_tt_metric_link, .o_tt_report_links .btn-link { padding-inline: 0; text-align: start; }
@@ -87,7 +86,7 @@
     text-align: center;
 }
 .o_tt_trend_bar_wrap { display: flex; height: 6rem; align-items: end; justify-content: center; }
-.o_tt_trend_bar { width: 50%; max-width: 3rem; background: var(--o-brand-primary, var(--bs-primary)); }
+.o_tt_trend_bar { width: 50%; max-width: 3rem; background: var(--primary); }
 .o_tt_trend_value { font-weight: 600; }
 @media (max-width: 575.98px) {
     .o_tt_dashboard_heading, .o_tt_recent_runs_header { align-items: start; }
