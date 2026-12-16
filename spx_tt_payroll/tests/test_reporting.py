@@ -259,6 +259,13 @@ class TestPayrollReporting(HttpCase):
         # A later search must leave the earlier screen's export intact.
         self.assertEqual(shown._report_data()['totals']['gross'], 9500)
         self.assertIn('download=true', shown.action_export_xlsx()['url'])
+        with ZipFile(BytesIO(base64.b64decode(shown.export_file))) as book:
+            self.assertIn('name="Statement" sheetId="1"', book.read('xl/workbook.xml').decode())
+            self.assertIn('<v>9500</v>', book.read('xl/worksheets/sheet1.xml').decode())
+        pdf_html, _ = self.env['ir.actions.report']._render_qweb_html(
+            'spx_tt_payroll.action_report_payroll_register', shown.ids)
+        self.assertIn(b'Employee deductions', pdf_html)
+        self.assertIn(b'9,500.00', pdf_html)
         register = run.action_open_reports()
         self.assertEqual(register['tag'], 'spx_tt_payroll.report_workspace')
         selected = self.env['spx.tt.payroll.reporting'].browse(register['params']['wizard_id'])
@@ -268,6 +275,7 @@ class TestPayrollReporting(HttpCase):
         self.assertEqual(selected.run_ids, run)
 
     def test_report_workspace_defaults_and_statutory_filter_scope(self):
+        self.env.company.currency_id = self.env.ref('base.TTD')
         run, _line = self.regular()
         run.action_mark_paid()
         wizard = self.wizard()

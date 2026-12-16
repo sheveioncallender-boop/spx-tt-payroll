@@ -174,10 +174,23 @@ class PayrollReporting(models.TransientModel):
                     kind=self.report_kind, company=self.company_id, currency=self.currency_id,
                     filters=' | '.join(filters), rows=rows, sections=sections, omitted=omitted,
                     departments=[dict(name=key[1], totals=totals(value)) for key, value in sorted(departments.items(), key=lambda pair: pair[0][1])],
+                    statement_lines=self._statement_lines() if self.report_kind == 'summary' else [],
                     totals=totals(rows), is_draft=any(row['is_draft'] for row in rows+omitted),
                     mismatch_count=sum(not row['reconciles'] for row in rows),
                     generated_at=fields.Datetime.context_timestamp(self.with_context(tz='America/Port_of_Spain'),
                                                                   fields.Datetime.now()).strftime('%d %b %Y %I:%M %p %Z'))
+
+    def _statement_lines(self):
+        return [
+            (_('Gross pay'), 'gross', [(_('Wages'), 'wages'), (_('Additions'), 'additions')]),
+            (_('Employee deductions'), 'deductions', [
+                (_('PAYE'), 'paye'), (_('Employee NIS'), 'nis'), (_('Health Surcharge'), 'hs'),
+                (_('Other deductions'), 'other'), (_('Loans'), 'loans')]),
+            (_('Net pay'), 'net', []),
+            (_('Employer contributions'), 'employer', [
+                (_('Employer NIS'), 'employer_nis'), (_('Other contributions'), 'employer_other')]),
+            (_('Total payroll cost'), 'cost', []),
+        ]
 
     def _allow_empty_report(self):
         return False
@@ -241,6 +254,32 @@ class PayrollReporting(models.TransientModel):
                          ('other', 'Other Deductions'), ('loans', 'Loans'), ('deductions', 'Total Deductions'),
                          ('net', 'Net Pay'), ('employer_nis', 'Employer NIS'), ('employer_other', 'Other Employer Contributions'),
                          ('employer', 'Employer Contributions'), ('cost', 'Payroll Cost')]
+        if self.report_kind == 'summary':
+            statement = workbook.add_worksheet('Statement')
+            statement.set_column(0, 0, 44)
+            statement.set_column(1, 1, 20)
+            statement.write(0, 0, data['title'], title)
+            statement.write(1, 0, data['company'].name)
+            statement.merge_range(2, 0, 2, 1, data['filters'], workbook.add_format({'text_wrap': True}))
+            statement.set_row(2, 42)
+            statement.write_row(4, 0, [_('Description'), data['currency'].name], heading)
+            statement.outline_settings(True, False, True, False)
+            index = 5
+            for label, key, children in data['statement_lines']:
+                statement.write(index, 0, label, total_format)
+                statement.write_number(index, 1, data['totals'][key], total_format)
+                index += 1
+                for child_label, child_key in children:
+                    statement.set_row(index, None, None, {'level': 1})
+                    statement.write(index, 0, child_label)
+                    statement.write_number(index, 1, data['totals'][child_key], number)
+                    index += 1
+            if data['is_draft']:
+                statement.write(index + 1, 0, _('Includes draft payroll. Figures may change.'))
+            if data['mismatch_count']:
+                statement.write(index + 2, 0, _('Calculations with a breakdown difference: %s') % data['mismatch_count'])
+            statement.freeze_panes(5, 0)
+            statement.fit_to_pages(1, 1)
         sheet('Register', [('run', 'Payroll Run'), ('employee', 'Employee'), ('department', 'Department'),
                           ('pay_date', 'Pay Date'), ('period_from', 'Period Start'), ('period_to', 'Period End'),
                           ('status', 'Payroll Status'), ('review', 'Employee Review'), ('frequency', 'Pay Frequency')]

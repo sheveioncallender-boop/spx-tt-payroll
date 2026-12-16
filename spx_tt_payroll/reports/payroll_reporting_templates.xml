@@ -46,7 +46,16 @@
                     </table>
                 </div>
             </t>
-            <h3>Payroll Summary</h3>
+            <t t-if="report['kind'] == 'summary'">
+                <table>
+                    <thead><tr><th>Description</th><th t-out="report['currency'].name"/></tr></thead>
+                    <tbody><t t-foreach="report['statement_lines']" t-as="line">
+                        <tr class="total"><td t-out="line[0]"/><td t-out="report['totals'][line[1]]" t-options="{'widget': 'float', 'precision': report['currency'].decimal_places}"/></tr>
+                        <tr t-foreach="line[2]" t-as="child"><td style="padding-left:20px" t-out="child[0]"/><td t-out="report['totals'][child[1]]" t-options="{'widget': 'float', 'precision': report['currency'].decimal_places}"/></tr>
+                    </t></tbody>
+                </table>
+            </t>
+            <h3 t-if="report['kind'] == 'summary'">Pay runs</h3><h3 t-else="">Payroll Summary</h3>
             <table>
                 <thead><tr><th>Payroll / Pay Date</th><th>Status</th><th>Employees</th><th>Gross</th><th>PAYE</th><th>NIS</th><th>Health<br/>Surcharge</th><th>Total<br/>Deductions</th><th>Net Pay</th><th>Employer<br/>Contributions</th><th>Payroll Cost</th></tr></thead>
                 <tbody>

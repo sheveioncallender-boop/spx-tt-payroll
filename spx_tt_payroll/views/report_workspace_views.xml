@@ -51,20 +51,15 @@
     </record>
     <template id="workspace_summary">
         <div class="tt-statement">
-            <div class="tt-statement-row tt-statement-heading"><span>Payroll summary</span><span t-out="report['currency'].name"/></div>
-            <t t-foreach="[
-                ('Gross pay', 'gross', [('Wages','wages'), ('Additions','additions')]),
-                ('Employee deductions', 'deductions', [('PAYE','paye'), ('Employee NIS','nis'), ('Health Surcharge','hs'), ('Other deductions','other'), ('Loans','loans')]),
-                ('Net pay','net', []),
-                ('Employer contributions','employer',[('Employer NIS','employer_nis'), ('Other contributions','employer_other')]),
-                ('Total payroll cost','cost', [])]" t-as="line">
+            <div class="tt-statement-row tt-statement-heading"><span>Description</span><span t-out="report['currency'].name"/></div>
+            <t t-foreach="report['statement_lines']" t-as="line">
                 <details t-if="line[2]" class="tt-statement-group">
                     <summary class="tt-statement-row"><span><i class="fa fa-chevron-right me-2" aria-hidden="true"/><t t-out="line[0]"/></span><strong t-out="report['totals'][line[1]]" t-options="{'widget':'float','precision':report['currency'].decimal_places}"/></summary>
                     <div class="tt-statement-row tt-statement-child" t-foreach="line[2]" t-as="item"><span t-out="item[0]"/><span t-out="report['totals'][item[1]]" t-options="{'widget':'float','precision':report['currency'].decimal_places}"/></div>
                 </details>
                 <div t-else="" class="tt-statement-row tt-statement-total"><strong t-out="line[0]"/><strong t-out="report['totals'][line[1]]" t-options="{'widget':'float','precision':report['currency'].decimal_places}"/></div>
             </t>
-            <div class="mt-3 text-muted"><span t-out="report['totals']['employees']"/> payable employees · <span t-out="len(report['sections'])"/> pay runs · <span t-out="len(report['omitted'])"/> held or excluded calculations</div>
+            <div class="mt-3 text-muted">Payable employees: <span t-out="report['totals']['employees']"/> · Pay runs: <span t-out="len(report['sections'])"/> · Held or excluded: <span t-out="len(report['omitted'])"/></div>
             <p t-if="report['is_draft']" class="text-warning mt-2">Includes draft payroll. Figures may change.</p>
             <p t-if="report['mismatch_count']" class="text-warning mt-2"><span t-out="report['mismatch_count']"/> calculations have a breakdown difference.</p>
         </div>
@@ -76,10 +71,19 @@
                 <summary class="tt-register-row"><span><i class="fa fa-chevron-right me-2" aria-hidden="true"/><strong t-out="section['run']"/><small class="d-block text-muted ms-3"><t t-out="section['pay_date']"/> · <t t-out="section['status']"/></small></span>
                     <span t-foreach="['gross','deductions','net']" t-as="key" t-out="section['totals'][key]" t-options="{'widget':'float','precision':report['currency'].decimal_places}"/>
                 </summary>
-                <div class="tt-register-row tt-statement-child" t-foreach="section['rows']" t-as="row">
-                    <span><t t-out="row['employee']"/><small class="text-muted d-block" t-out="row['department']"/></span>
-                    <span t-foreach="['gross','deductions','net']" t-as="key" t-out="row[key]" t-options="{'widget':'float','precision':report['currency'].decimal_places}"/>
-                </div>
+                <details class="tt-statement-group" t-foreach="section['rows']" t-as="row">
+                    <summary class="tt-register-row tt-statement-child">
+                        <span><i class="fa fa-chevron-right me-2" aria-hidden="true"/><t t-out="row['employee']"/><small class="text-muted d-block ms-3" t-out="row['department']"/></span>
+                        <span t-foreach="['gross','deductions','net']" t-as="key" t-out="row[key]" t-options="{'widget':'float','precision':report['currency'].decimal_places}"/>
+                    </summary>
+                    <div class="mx-4 my-2">
+                        <div class="tt-statement-row" t-foreach="[('Wages','wages'), ('Additions','additions'), ('PAYE','paye'), ('Employee NIS','nis'), ('Health Surcharge','hs'), ('Other deductions','other'), ('Loans','loans'), ('Employer contributions','employer'), ('Total payroll cost','cost')]" t-as="item">
+                            <span t-out="item[0]"/><span t-out="row[item[1]]" t-options="{'widget':'float','precision':report['currency'].decimal_places}"/>
+                        </div>
+                        <p t-if="row['determination']"><t t-out="row['determination']"/></p>
+                        <p t-if="row['correction_of']">Corrects <t t-out="row['correction_of']"/></p>
+                    </div>
+                </details>
             </details>
             <div class="tt-register-row tt-statement-total"><strong>Report total</strong><strong t-foreach="['gross','deductions','net']" t-as="key" t-out="report['totals'][key]" t-options="{'widget':'float','precision':report['currency'].decimal_places}"/></div>
             <p t-if="report['is_draft']" class="text-warning mt-2">Includes draft payroll. Figures may change.</p>

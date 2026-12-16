@@ -2,7 +2,7 @@
 <templates xml:space="preserve">
     <t t-name="spx_tt_payroll.PayrollReports">
         <WithSearch resModel="'spx.tt.payroll.run.employee'" searchViewId="start.search_view_id"
-                    searchMenuTypes="['filter', 'favorite']" loadIrFilters="true" activateFavorite="false"
+                    searchMenuTypes="['filter', 'favorite']" loadIrFilters="true" activateFavorite="!props.action.params?.wizard_id"
                     globalState="props.globalState">
             <PayrollStatement wizardId="start.id"/>
         </WithSearch>
