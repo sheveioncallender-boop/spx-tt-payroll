@@ -1,33 +1,33 @@
-/* Html fields sanitize embedded styles; load screen styles as native assets. */
-.o_form_view .tt-report table {
+/* Apply backend theme colors to the on-screen preview. Printed forms use their report assets. */
+.o_tt_report_preview { max-width: 100%; overflow-x: auto; }
+.o_tt_report_preview .o_field_html { width: 100%; }
+.o_tt_report_preview :is(.tt-report, .tt-attendance-pay, .tt-item-breakdown, .tt-comparison) {
+    /* The same template supplies an inline font and ink color to the PDF renderer. */
+    font-family: inherit !important;
+    color: inherit !important;
+}
+.o_tt_report_preview table {
     width: 100%;
-    min-width: 1050px;
     border-collapse: collapse;
-    margin: 12px 0 24px;
-    font-size: 12px;
+    margin: .75rem 0 1.5rem;
     font-variant-numeric: tabular-nums;
 }
-.o_form_view .tt-report th {
-    background: #23434c;
-    color: #fff;
-    padding: 10px 8px;
-    text-align: right;
+.o_tt_report_preview :is(th, td) {
+    padding: .5rem .65rem;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border-color, var(--bs-border-color));
 }
-.o_form_view .tt-report td {
-    padding: 10px 8px;
-    border-bottom: 1px solid #dde4e6;
-    text-align: right;
-    white-space: nowrap;
+.o_tt_report_preview th {
+    background-color: var(--o-webclient-background-color, var(--bs-tertiary-bg));
+    color: var(--bs-emphasis-color, inherit);
+    font-weight: 600;
 }
-.o_form_view .tt-report th:first-child,
-.o_form_view .tt-report td:first-child {
-    text-align: left;
-    white-space: normal;
-    min-width: 160px;
-}
-.o_form_view .tt-report .total { font-weight: 700; background: #edf3f3; }
-.o_form_view .tt-report .muted { color: #65777d; font-size: 12px; }
-.o_form_view .tt-report .flag { color: #9b4e08; font-weight: 700; }
-.o_form_view .tt-report h2 { font-size: 24px; margin: 12px 0 8px; }
-.o_form_view .tt-report h3 { font-size: 17px; margin: 24px 0 8px; }
-.o_form_view .tt-report .report-meta { margin: 8px 0; }
+.o_tt_report_preview td { white-space: nowrap; }
+.o_tt_report_preview :is(td, th):first-child { text-align: start; white-space: normal; min-width: 10rem; }
+.o_tt_report_preview :is(.tt-report, .tt-attendance-pay) :is(th, td):not(:first-child),
+.o_tt_report_preview .num { text-align: end; }
+.o_tt_report_preview .total { font-weight: 600; background-color: var(--bs-tertiary-bg); }
+.o_tt_report_preview .muted { color: var(--bs-secondary-color, var(--text-muted)); }
+.o_tt_report_preview .flag { color: var(--bs-warning-text-emphasis); font-weight: 600; }
+.o_tt_report_preview h2 { margin: 1rem 0 .5rem; font-size: 1.5rem; }
+.o_tt_report_preview h3 { margin: 1.25rem 0 .5rem; font-size: 1.15rem; }

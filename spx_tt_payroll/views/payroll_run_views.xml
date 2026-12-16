@@ -358,8 +358,8 @@
                     </div>
 
                     <div class="o_tt_payroll_profile_header">
-                        <field name="employee_image" widget="image" class="o_tt_payroll_avatar" options="{'preview_image': 'employee_image'}"/>
-                        <div class="o_tt_payroll_profile_identity">
+                        <field name="employee_image" widget="image" class="oe_avatar o_tt_payroll_avatar" options="{'preview_image': 'employee_image'}"/>
+                        <div class="oe_title o_tt_payroll_profile_identity">
                             <h1><field name="employee_id" readonly="1"/></h1>
                             <div class="o_tt_payroll_profile_line">
                                 <field name="job_title" readonly="1" placeholder="Job Title"/>

@@ -21,7 +21,6 @@
                         <div>
                             <h1>Payroll Dashboard</h1>
                             <p>
-                                Live payroll control centre for
                                 <field name="company_id" nolabel="1" readonly="1"/>
                             </p>
                         </div>
@@ -85,7 +84,7 @@
                                 </div>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_create_payroll_run" type="object" string="Create Payroll" class="btn-primary" invisible="has_current_run" groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                                <button name="action_create_payroll_run" type="object" string="Create Payroll" class="btn-link" invisible="has_current_run" groups="spx_tt_payroll.group_tt_payroll_officer"/>
                             </div>
                         </section>
 
@@ -100,11 +99,11 @@
                             <div class="o_tt_alert_summary">
                                 <div class="o_tt_alert_level o_tt_alert_critical">
                                     <span>Critical</span>
-                                    <strong><field name="critical_alert_count" nolabel="1" readonly="1"/></strong>
+                                    <strong><field name="critical_alert_count" decoration-danger="critical_alert_count &gt; 0" nolabel="1" readonly="1"/></strong>
                                 </div>
                                 <div class="o_tt_alert_level o_tt_alert_warning">
                                     <span>Attention</span>
-                                    <strong><field name="warning_alert_count" nolabel="1" readonly="1"/></strong>
+                                    <strong><field name="warning_alert_count" decoration-warning="warning_alert_count &gt; 0" nolabel="1" readonly="1"/></strong>
                                 </div>
                                 <div class="o_tt_alert_level o_tt_alert_info">
                                     <span>Adjustments</span>
@@ -123,7 +122,7 @@
                                 </div>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_open_attention_items" type="object" string="Review All Items" class="btn-primary" invisible="not has_current_run"/>
+                                <button name="action_open_attention_items" type="object" string="Review All Items" class="btn-link" invisible="not has_current_run"/>
                             </div>
                         </section>
 
@@ -155,7 +154,7 @@
                                 </div>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_open_employees" type="object" string="View Employees" class="btn-primary"/>
+                                <button name="action_open_employees" type="object" string="View Employees" class="btn-link"/>
                             </div>
                         </section>
 
@@ -178,9 +177,9 @@
                                 <span><strong><field name="unpaid_leave_hours" nolabel="1" readonly="1"/></strong> unpaid leave hours</span>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_open_attendance" type="object" string="Attendances" class="btn-primary" invisible="not has_current_run"/>
-                                <button name="action_open_time_off" type="object" string="Time Off" class="btn-secondary" invisible="not has_current_run"/>
-                                <button name="action_open_all_calculations" type="object" string="Payroll Hours" class="btn-secondary" invisible="not has_current_run"/>
+                                <button name="action_open_attendance" type="object" string="Attendances" class="btn-link" invisible="not has_current_run"/>
+                                <button name="action_open_time_off" type="object" string="Time Off" class="btn-link" invisible="not has_current_run"/>
+                                <button name="action_open_all_calculations" type="object" string="Payroll Hours" class="btn-link" invisible="not has_current_run"/>
                             </div>
                         </section>
 
@@ -200,7 +199,7 @@
                                 <span>Employer NIS <strong><field name="employer_nis_total" widget="monetary" nolabel="1" readonly="1" options="{'currency_field': 'currency_id'}"/></strong></span>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_open_statutory_breakdown" type="object" string="View Breakdown" class="btn-primary" invisible="not has_current_run"/>
+                                <button name="action_open_statutory_breakdown" type="object" string="View Breakdown" class="btn-link" invisible="not has_current_run"/>
                             </div>
                         </section>
 
@@ -223,7 +222,7 @@
                                 <span>Net <strong><field name="net_pay" widget="monetary" nolabel="1" readonly="1" options="{'currency_field': 'currency_id'}"/></strong></span>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_open_current_run" type="object" string="Open Cost Details" class="btn-primary" invisible="not has_current_run"/>
+                                <button name="action_open_current_run" type="object" string="Open Cost Details" class="btn-link" invisible="not has_current_run"/>
                             </div>
                         </section>
 
@@ -246,7 +245,7 @@
                                 <button name="action_open_missing_bank" type="object" string="Open" class="btn-link o_tt_metric_link"/>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_open_payments" type="object" string="Payment List" class="btn-primary" invisible="not has_current_run"/>
+                                <button name="action_open_payments" type="object" string="Payment List" class="btn-link" invisible="not has_current_run"/>
                             </div>
                         </section>
 
@@ -270,7 +269,7 @@
                                 </div>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_print_payslips" type="object" string="Print Payslips" class="btn-primary" invisible="not has_current_run"/>
+                                <button name="action_print_payslips" type="object" string="Print Payslips" class="btn-link" invisible="not has_current_run"/>
                             </div>
                         </section>
 
@@ -288,7 +287,7 @@
                                 <button name="action_open_settings" type="object" string="Payroll Settings" class="btn-link" icon="fa-cog" groups="spx_tt_payroll.group_tt_payroll_manager"/>
                             </div>
                             <div class="o_tt_card_actions">
-                                <button name="action_open_payroll_runs" type="object" string="View Reports" class="btn-primary"/>
+                                <button name="action_open_payroll_runs" type="object" string="View Reports" class="btn-link"/>
                             </div>
                         </section>
                     </div>
@@ -299,7 +298,7 @@
                                 <h2>Payroll Cost Trend</h2>
                                 <p>Latest six non-cancelled runs with the same pay frequency, payroll group and department as the selected payroll. Draft totals may change.</p>
                             </div>
-                            <button name="action_open_payroll_runs" type="object" string="View Payroll History" class="btn-secondary"/>
+                            <button name="action_open_payroll_runs" type="object" string="View Payroll History" class="btn-link"/>
                         </div>
                         <field name="payroll_trend_html" widget="html" nolabel="1" readonly="1"/>
                     </section>
@@ -310,7 +309,7 @@
                                 <h2>Recent Payroll Runs</h2>
                                 <p>Cancelled payrolls are hidden here but remain available through View All.</p>
                             </div>
-                            <button name="action_open_payroll_runs" type="object" string="View All" class="btn-secondary"/>
+                            <button name="action_open_payroll_runs" type="object" string="View All" class="btn-link"/>
                         </div>
                         <field name="recent_run_ids" nolabel="1" readonly="1">
                             <list create="0" edit="0" delete="0"

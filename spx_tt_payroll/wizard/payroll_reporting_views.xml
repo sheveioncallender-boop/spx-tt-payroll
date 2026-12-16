@@ -4,7 +4,7 @@
         <field name="name">spx.tt.payroll.reporting.form</field>
         <field name="model">spx.tt.payroll.reporting</field>
         <field name="arch" type="xml">
-            <form string="Payroll Reports" create="false" duplicate="false">
+            <form class="o_tt_payroll_reporting_form" string="Payroll Reports" create="false" duplicate="false">
                 <header>
                     <button name="action_td4_returns" type="object" string="TD4 &amp; Annual PAYE" icon="fa-file-pdf-o"/>
                     <button name="action_preview" type="object" string="View Report" class="btn-primary"/>
@@ -14,7 +14,7 @@
                     <button name="action_print_ni184" type="object" string="Print NI184" icon="fa-print" invisible="report_kind != 'nis'"/>
                 </header>
                 <sheet>
-                    <h1>Payroll Reports</h1>
+                    <div class="oe_title"><h1>Payroll Reports</h1></div>
                     <p class="text-muted" invisible="report_kind == 'nis'">Review saved payroll figures by pay date. Reports include all earnings and deductions, including items hidden on individual payslips. Held and excluded employees stay outside payable totals.</p>
                     <p class="text-muted" invisible="report_kind != 'nis'">Review one contribution month by Monday, including employee and employer NIS. Use the first and last day of the month. Older payrolls need a verified allocation; no amounts are recalculated.</p>
                     <p class="text-muted" invisible="report_kind != 'nis'">Print PDF and Export Excel produce preparation reports. Print NI184 fills the NIB form after all checks pass. Review, sign and submit it separately; printing does not record a payment or submission.</p>
@@ -46,7 +46,7 @@
                     <p class="text-muted" invisible="report_kind != 'earnings_history'">Employee Earnings History groups saved payroll by employee and pay date. Leave Employee blank for all employees, including archived employees with payroll history. Excel includes employee totals, detailed history, monthly totals, and held/excluded calculations. Totals cover the selected range only and exclude opening balances.</p>
                     <p class="text-muted" invisible="report_kind != 'attendance_pay'">Trace the hours saved on each payroll through to regular pay, overtime and gross pay. Choose a pay-date range or select a payroll run.</p>
                     <p class="text-muted" invisible="report_kind != 'item_breakdown'">Trace additions and employee deductions by pay item, employee and payroll run. The reconciliation compares the item amounts with saved gross pay and deductions.</p>
-                    <div style="overflow-x: auto;" invisible="not preview_html">
+                    <div class="o_tt_report_preview" invisible="not preview_html">
                         <field name="preview_html" nolabel="1" readonly="1"/>
                     </div>
                 </sheet>
