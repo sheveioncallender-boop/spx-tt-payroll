@@ -220,3 +220,13 @@ Names and departments retain their saved payroll identity; grouping uses employe
 records so name changes or identical names do not combine different people.
 Employee numbers are local to the report. Totals cover the selected pay dates,
 not lifetime or opening YTD balances, and currencies are never mixed or converted.
+
+### Additions and Deductions Breakdown
+
+In **TT Payroll → Reporting**, choose a pay-date range and select **Additions and
+Deductions Breakdown**. The report groups saved payroll items by type and
+description and shows the underlying employee, payroll run, source, payslip
+visibility and amount. Wages appear in the gross-pay reconciliation. Statutory
+deductions, loans and other employee deductions reconcile to saved deductions.
+Held and excluded calculations appear separately. View Report, Print PDF and
+Export Excel use the same filters.

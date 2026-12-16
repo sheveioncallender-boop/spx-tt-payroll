@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="item_breakdown_content">
+        <div class="tt-item-breakdown">
+            <style>
+                .tt-item-breakdown {font-family:Arial,sans-serif;color:#20383d;font-size:12px}
+                .tt-item-breakdown table {width:100%;border-collapse:collapse;margin:5px 0 12px}
+                .tt-item-breakdown th {background:#23434c;color:white}
+                .tt-item-breakdown th,.tt-item-breakdown td {padding:5px 6px;text-align:left;border-bottom:1px solid #d7e1e3}
+                .tt-item-breakdown .num {text-align:right;white-space:nowrap}
+                .tt-item-breakdown .total {font-weight:bold;background:#eef4f4}
+                .tt-item-breakdown thead {display:table-header-group}
+                .tt-item-breakdown tr {page-break-inside:avoid}
+                .tt-item-breakdown h3 {page-break-after:avoid;margin:12px 0 4px;font-size:16px}
+                .tt-item-breakdown p {margin:4px 0 8px}
+            </style>
+            <h2 t-out="report['title']"/><strong t-out="report['company'].name"/>
+            <p t-out="report['filters']"/>
+            <p>Amounts in <span t-out="report['currency'].name"/> · Generated <span t-out="report['generated_at']"/></p>
+            <p t-if="report['is_draft']"><strong>DRAFT INCLUDED · Working payroll figures</strong></p>
+            <h3>Payroll reconciliation</h3>
+            <p>Gross pay includes wages and additions. Employee deductions include statutory deductions, loans and other deductions.</p>
+            <p>Calculations with differences: <strong t-out="report['differences']"/> · Held or excluded: <span t-out="len(report['omitted'])"/></p>
+            <table><thead><tr><th>Employee / payroll</th><th>Wages</th><th>Additions</th><th>Saved gross</th><th>Statutory</th><th>Loans</th><th>Other deductions</th><th>Saved deductions</th><th>Gross difference</th><th>Deduction difference</th></tr></thead><tbody>
+                <t t-set="keys" t-value="['wages','addition','gross','tax','loan','other','deductions','gross_difference','deduction_difference']"/>
+                <tr t-foreach="report['checks']" t-as="row">
+                    <td><strong t-out="row['employee']"/><br/><small><span t-out="row['run']"/> · <span t-out="row['pay_date']"/> · <span t-out="row['status']"/></small></td>
+                    <td class="num" t-foreach="keys" t-as="key"><t t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="row[key]"/></t></td>
+                </tr>
+                <tr class="total"><td>Report total</td><td class="num" t-foreach="keys" t-as="key"><t t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="report['section_totals'].get(key, report['totals'].get(key))"/></t></td></tr>
+            </tbody></table>
+            <t t-if="report['details']">
+                <h3>Pay item summary</h3>
+                <table><thead><tr><th>Type</th><th>Saved description</th><th>Entries</th><th class="num">Amount</th></tr></thead><tbody>
+                    <tr t-foreach="report['item_summary']" t-as="row"><td t-out="row['group']"/><td t-out="row['description']"/><td t-out="row['count']"/><td class="num"><t t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="row['amount']"/></t></td></tr>
+                </tbody></table>
+                <h3>Employee items</h3>
+                <table><thead><tr><th>Employee / payroll</th><th>Type</th><th>Saved description</th><th>Source</th><th>On payslip</th><th class="num">Amount</th></tr></thead><tbody>
+                    <tr t-foreach="report['details']" t-as="row">
+                        <td><strong t-out="row['employee']"/><br/><small><span t-out="row['run']"/> · <span t-out="row['pay_date']"/></small><small t-if="row['regular_run']"><br/>Related payroll: <span t-out="row['regular_run']"/></small></td>
+                        <td t-out="row['group']"/><td t-out="row['description']"/><td t-out="row['source']"/><td t-out="'Yes' if row['visible'] else 'No'"/>
+                        <td class="num"><t t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="row['amount']"/></t></td>
+                    </tr>
+                </tbody></table>
+            </t>
+            <p t-else="">The selected calculations contain no additions or employee deductions.</p>
+            <t t-if="report['omitted']"><h3>Held and excluded calculations · outside totals</h3>
+                <table><thead><tr><th>Employee</th><th>Payroll run</th><th>Pay date</th><th>Review status</th></tr></thead><tbody>
+                    <tr t-foreach="report['omitted']" t-as="row"><td t-out="row['employee']"/><td t-out="row['run']"/><td t-out="row['pay_date']"/><td t-out="row['review']"/></tr>
+                </tbody></table>
+            </t>
+        </div>
+    </template>
+</odoo>

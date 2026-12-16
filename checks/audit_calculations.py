@@ -155,7 +155,7 @@ def calculate(line):
 
 # Static package checks; do not confuse schema validity with successful installation.
 manifest = ast.literal_eval((ROOT/'__manifest__.py').read_text())
-check('Baseline version', '19.0.1.9.16', lambda:manifest['version'], 'package')
+check('Baseline version', '19.0.1.9.17', lambda:manifest['version'], 'package')
 check('Accounting and Enterprise payroll remain optional', ['hr','hr_attendance','hr_holidays','mail'], lambda:manifest['depends'], 'package')
 for f in sorted(ROOT.rglob('*.py')):
     check(f'Python syntax: {f.relative_to(ROOT)}', True, lambda f=f: bool(compile(f.read_text(),str(f),'exec')), 'package')
