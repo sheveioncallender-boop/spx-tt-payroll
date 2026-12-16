@@ -63,6 +63,9 @@ class PayrollReporting(models.TransientModel):
             if wizard.date_from > wizard.date_to:
                 raise ValidationError(_('The ending pay date must be on or after the starting pay date.'))
 
+    def _pay_date_domain(self):
+        return [('payment_date', '>=', self.date_from), ('payment_date', '<=', self.date_to)]
+
     def _report_data(self):
         self.ensure_one()
         self.check_access('read')
@@ -78,8 +81,7 @@ class PayrollReporting(models.TransientModel):
             if any(r.company_id != self.company_id or r.currency_id != self.currency_id for r in self.run_ids):
                 raise UserError(_('Selected payrolls must belong to the report company and currency.'))
         domain = [('company_id', '=', self.company_id.id), ('currency_id', '=', self.currency_id.id),
-                  ('payment_date', '>=', self.date_from), ('payment_date', '<=', self.date_to),
-                  ('state', 'in', states)]
+                  ('state', 'in', states)] + self._pay_date_domain()
         if self.run_ids:
             domain.append(('id', 'in', self.run_ids.ids))
         if self.pay_frequency_id:

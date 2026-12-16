@@ -16,3 +16,4 @@ from . import nis_summary
 from . import td4_allocation
 
 from . import earnings_history
+from . import payroll_comparison

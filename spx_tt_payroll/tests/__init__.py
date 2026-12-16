@@ -20,3 +20,4 @@ from . import test_td4_types
 from . import test_payslip_layout
 
 from . import test_earnings_history
+from . import test_payroll_comparison

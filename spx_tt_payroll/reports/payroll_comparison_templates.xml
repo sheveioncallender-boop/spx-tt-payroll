@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <template id="payroll_comparison_content">
+        <div class="tt-comparison" style="font-family:Arial,sans-serif;color:#243b43">
+            <style>
+                .tt-comparison table {width:100%;border-collapse:collapse;font-size:14px;margin-bottom:14px}
+                .tt-comparison th {background:#23434c;color:white;padding:5px 7px;text-align:right}
+                .tt-comparison td {padding:4px 7px;border-bottom:1px solid #d9e2e4;text-align:right}
+                .tt-comparison td:first-child,.tt-comparison th:first-child {text-align:left}
+                .tt-comparison thead {display:table-header-group}
+                .tt-comparison tr {page-break-inside:avoid}
+                .tt-comparison .subtotal {background:#edf3f3;font-weight:bold}
+                .tt-comparison .warning {color:#884600;font-weight:bold}
+                .tt-comparison p {margin:5px 0 8px}
+                .tt-comparison .employee-table {page-break-before:always}
+            </style>
+            <h2 t-out="report['title']"/>
+            <strong t-out="report['company'].name"/>
+            <p t-out="report['filters']"/>
+            <p>Amounts in <span t-out="report['currency'].name"/> · Generated <span t-out="report['generated_at']"/></p>
+            <p t-if="report['is_draft']" class="warning">DRAFT INCLUDED · Working payroll figures</p>
+            <p t-if="report['mismatch_count']" class="warning">Review <span t-out="report['mismatch_count']"/> calculation(s) with a breakdown difference.</p>
+            <table>
+                <thead><tr><th>Payroll measure</th><th>Previous</th><th>Current</th><th>Change</th><th>% change</th></tr></thead>
+                <tbody>
+                    <tr t-foreach="report['comparison']" t-as="metric" t-att-class="'subtotal' if metric['key'] in ('gross','deductions','net','cost') else ''">
+                        <td t-out="metric['label']"/>
+                        <td t-foreach="['previous','current','change']" t-as="col"><t t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="metric[col]"/></t></td>
+                        <td t-out="('%.1f%%' % (100 * metric['rate'])) if metric['rate'] is not None else '—'"/>
+                    </tr>
+                    <tr t-foreach="[('Employees', report['headcount']), ('Calculations', report['counts'])]" t-as="count">
+                        <td t-out="count[0]"/><td t-out="count[1][0]"/><td t-out="count[1][1]"/>
+                        <td t-out="count[1][1] - count[1][0]"/>
+                        <td t-out="('%.1f%%' % (100 * (count[1][1] - count[1][0]) / count[1][0])) if count[1][0] else '—'"/>
+                    </tr>
+                </tbody>
+            </table>
+            <p>Change is current minus previous. Percentage change uses the absolute previous value. A dash indicates a zero previous value.</p>
+            <p>Held or excluded calculations outside totals: <strong t-out="len(report['omitted'])"/>.</p>
+            <table t-if="report['employees']" class="employee-table">
+                <thead>
+                    <tr><th colspan="8" style="text-align:left">Employee net pay comparison · <span t-out="report['company'].name"/> · <span t-out="report['currency'].name"/>
+                        <br/><small t-out="report['filters']"/><span t-if="report['is_draft']"> · DRAFT INCLUDED</span></th></tr>
+                    <tr><th style="width:24%">Employee</th><th>Included in</th><th>Previous net</th><th>Current net</th><th>Net change</th><th>Wage change</th><th>Additions change</th><th>Deductions change</th></tr>
+                </thead>
+                <tbody><tr t-foreach="report['employees']" t-as="person">
+                    <td><strong><span t-out="person['number']"/>. <span t-out="person['name']"/></strong><br/><small t-out="person['department']"/></td>
+                    <td t-out="person['presence']"/>
+                    <td t-foreach="[('net','previous'), ('net','current'), ('net','change'), ('wages','change'), ('additions','change'), ('deductions','change')]" t-as="pair">
+                        <t t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="person['figures'][pair[0]][pair[1]]"/></t>
+                    </td>
+                </tr></tbody>
+            </table>
+            <t t-if="report['omitted']"><h3>Held and excluded calculations</h3>
+                <table><thead><tr><th>Period</th><th>Pay date</th><th>Payroll run</th><th>Employee</th><th>Review status</th></tr></thead>
+                    <tbody><tr t-foreach="report['omitted']" t-as="row">
+                        <td t-out="row['period']"/><td t-out="row['pay_date']"/><td t-out="row['run']"/><td t-out="row['employee']"/><td t-out="row['review']"/>
+                    </tr></tbody>
+                </table>
+            </t>
+        </div>
+    </template>
+</odoo>

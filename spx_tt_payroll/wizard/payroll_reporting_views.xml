@@ -23,8 +23,12 @@
                             <field name="report_kind"/>
                             <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
                             <field name="currency_id" options="{'no_create': True}"/>
-                            <field name="date_from" string="Date From"/>
-                            <field name="date_to" string="Date To"/>
+                            <field name="previous_from" invisible="report_kind != 'comparison'" required="report_kind == 'comparison'"/>
+                            <field name="previous_to" invisible="report_kind != 'comparison'" required="report_kind == 'comparison'"/>
+                            <field name="date_from" string="Date From" invisible="report_kind == 'comparison'"/>
+                            <field name="date_to" string="Date To" invisible="report_kind == 'comparison'"/>
+                            <field name="date_from" string="Current Pay Date From" invisible="report_kind != 'comparison'"/>
+                            <field name="date_to" string="Current Pay Date To" invisible="report_kind != 'comparison'"/>
                             <field name="payroll_status"/>
                         </group>
                         <group>
@@ -37,7 +41,8 @@
                     </group>
                     <div class="alert alert-warning" role="alert" invisible="payroll_status not in ['all', 'draft']">Draft payrolls are working figures. They are marked DRAFT and are not final payroll records.</div>
                     <div class="alert alert-info" role="alert" invisible="report_kind not in ['statutory', 'annual']">Statutory reconciliation defaults to Paid Only. Select Approved Only to check unpaid payroll. Annual reconciliation uses a full calendar year and shows opening balances separately. These reports are not filing forms or proof of remittance.</div>
-                    <p class="text-muted" invisible="report_kind in ['statutory', 'annual', 'nis', 'earnings_history']">Payroll cost = gross pay + employer contributions. Approved payroll is not necessarily paid. Excel includes the register, payroll summary, department summary, and held/excluded list. These are management reports, not statutory submission forms.</p>
+                    <p class="text-muted" invisible="report_kind in ['statutory', 'annual', 'nis', 'earnings_history', 'comparison']">Payroll cost = gross pay + employer contributions. Approved payroll is not necessarily paid. Excel includes the register, payroll summary, department summary, and held/excluded list. These are management reports, not statutory submission forms.</p>
+                    <p class="text-muted" invisible="report_kind != 'comparison'">Choose two pay-date ranges. Change is current minus previous. Filters apply to both periods. Leave Payroll Runs blank to include every matching run.</p>
                     <p class="text-muted" invisible="report_kind != 'earnings_history'">Employee Earnings History groups saved payroll by employee and pay date. Leave Employee blank for all employees, including archived employees with payroll history. Excel includes employee totals, detailed history, monthly totals, and held/excluded calculations. Totals cover the selected range only and exclude opening balances.</p>
                     <div style="overflow-x: auto;" invisible="not preview_html">
                         <field name="preview_html" nolabel="1" readonly="1"/>

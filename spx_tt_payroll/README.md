@@ -7,7 +7,11 @@ Trinidad & Tobago Payroll provides a complete, easy-to-use attendance-first payr
 
 ## Current Version
 
-Version **19.0.1.9.14** adds Employee Earnings History with Excel and PDF exports.
+Version **19.0.1.9.15** adds Payroll Comparison. In **TT Payroll → Reporting**, select
+**Payroll Comparison** and enter an earlier and a current pay-date range. The preview, PDF
+and Excel workbook compare saved payroll totals, explain employee net changes through
+earnings and deductions, and list held or excluded calculations. Both periods use the
+same filters. Approved and Paid is the default.
 It preserves native Odoo attendance, leave and payroll calculation workflows. Install branch: **main**.
 See [statutory validation and supported scenarios](../checks/STATUTORY_VALIDATION.md).
 
