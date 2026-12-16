@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: odoo
           POSTGRES_PASSWORD: odoo
@@ -55,7 +55,7 @@ jobs:
           docker run --rm --network host \
             -e HOST=127.0.0.1 -e PORT=5432 -e USER=odoo -e PASSWORD=odoo \
             -v "$PWD:/mnt/extra-addons:ro" \
-            odoo:19.0 odoo -d tt_payroll_test \
+            public.ecr.aws/docker/library/odoo:19.0 odoo -d tt_payroll_test \
             --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo \
             -i spx_tt_payroll --without-demo=all --test-enable \
             --test-tags /spx_tt_payroll --stop-after-init --http-port=8079 \
@@ -73,7 +73,7 @@ jobs:
               -e TT_UPGRADE_STAGE="$1" \
               -v "$2:/mnt/extra-addons:ro" -v "$PWD/checks:/mnt/validation:ro" \
               -v tt-payroll-upgrade-data:/var/lib/odoo \
-              odoo:19.0 "${@:3}"
+              public.ecr.aws/docker/library/odoo:19.0 "${@:3}"
           }
           odoo_run before /tmp/tt-payroll-baseline odoo -d tt_payroll_upgrade -i spx_tt_payroll --without-demo=all --stop-after-init 2>&1 | tee test-results/upgrade-install.log
           odoo_run before /tmp/tt-payroll-baseline odoo shell -d tt_payroll_upgrade --no-http < checks/upgrade_fixture.py 2>&1 | tee test-results/upgrade-before.log
