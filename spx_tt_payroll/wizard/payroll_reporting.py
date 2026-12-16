@@ -9,6 +9,9 @@ import xlsxwriter
 AMOUNTS = ('wages', 'additions', 'gross', 'paye', 'nis', 'hs', 'other', 'loans',
            'deductions', 'net', 'employer_nis', 'employer_other', 'employer', 'cost')
 DRAFT_STATES = ('draft', 'attendance_review', 'calculated', 'under_review')
+REPORT_FILTERS = ('company_id', 'currency_id', 'date_from', 'date_to', 'previous_from', 'previous_to',
+                  'report_kind', 'payroll_status', 'run_ids', 'employee_id', 'department_id',
+                  'pay_frequency_id', 'payroll_group_id')
 
 
 class PayrollReporting(models.TransientModel):
@@ -49,13 +52,18 @@ class PayrollReporting(models.TransientModel):
         self.department_id = False
         self.payroll_group_id = False
 
-    @api.onchange('company_id', 'currency_id', 'date_from', 'date_to', 'report_kind',
-                  'payroll_status', 'run_ids', 'employee_id', 'department_id',
-                  'pay_frequency_id', 'payroll_group_id')
+    @api.onchange(*REPORT_FILTERS)
     def _clear_preview(self):
         self.preview_html = False
         self.export_file = False
         self.export_filename = False
+
+    def write(self, vals):
+        # The form omits readonly outputs when saving an onchange. Invalidate
+        # them with the filters, even if the next report action finds no data.
+        if not vals.keys().isdisjoint(REPORT_FILTERS):
+            vals = dict(vals, preview_html=False, export_file=False, export_filename=False)
+        return super().write(vals)
 
     @api.constrains('date_from', 'date_to')
     def _check_dates(self):

@@ -118,3 +118,19 @@ class TestPayrollComparison(HttpCase):
         for term in ('Payroll Comparison', '9,500.00', 'Previous only', 'Employee net pay comparison'):
             self.assertIn(term, content)
         self.assertEqual(before, line.read(['write_date', 'gross_pay', 'net_pay', 'locked_identity', 'locked_summary']))
+
+    def test_saving_filters_discards_previous_preview_and_download(self):
+        self.regular()
+        wizard = self.wizard()
+        for filters in ({'payroll_status': 'paid'}, {'previous_to': '2026-01-30'}):
+            wizard.write({'payroll_status': 'completed', 'previous_to': '2026-01-31'})
+            wizard.action_preview()
+            wizard.action_export_xlsx()
+            self.assertTrue(wizard.preview_html and wizard.export_file and wizard.export_filename)
+            wizard.write(filters)
+            with self.assertRaisesRegex(UserError, 'No employee payroll calculations'):
+                wizard.action_preview()
+            wizard.invalidate_recordset()
+            self.assertFalse(wizard.preview_html)
+            self.assertFalse(wizard.export_file)
+            self.assertFalse(wizard.export_filename)

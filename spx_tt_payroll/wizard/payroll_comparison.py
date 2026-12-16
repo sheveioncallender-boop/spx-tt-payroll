@@ -32,10 +32,6 @@ class PayrollComparison(models.TransientModel):
             else:
                 self.previous_from = self.previous_to - (self.date_to - self.date_from)
 
-    @api.onchange('previous_from', 'previous_to')
-    def _clear_comparison_preview(self):
-        self._clear_preview()
-
     @api.constrains('previous_from', 'previous_to', 'date_from', 'date_to', 'report_kind')
     def _check_comparison_dates(self):
         for wizard in self.filtered(lambda record: record.report_kind == 'comparison'):
