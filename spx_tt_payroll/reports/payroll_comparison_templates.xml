@@ -26,12 +26,12 @@
                     <tr t-foreach="report['comparison']" t-as="metric" t-att-class="'subtotal' if metric['key'] in ('gross','deductions','net','cost') else ''">
                         <td t-out="metric['label']"/>
                         <td t-foreach="['previous','current','change']" t-as="col"><t t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="metric[col]"/></t></td>
-                        <td t-out="('%.1f%%' % (100 * metric['rate'])) if metric['rate'] is not None else '—'"/>
+                        <td><t t-if="metric['rate'] is not None"><span t-out="100 * metric['rate']" t-options="{'widget': 'float', 'precision': 1}"/>%</t><t t-else="">—</t></td>
                     </tr>
                     <tr t-foreach="[('Employees', report['headcount']), ('Calculations', report['counts'])]" t-as="count">
                         <td t-out="count[0]"/><td t-out="count[1][0]"/><td t-out="count[1][1]"/>
                         <td t-out="count[1][1] - count[1][0]"/>
-                        <td t-out="('%.1f%%' % (100 * (count[1][1] - count[1][0]) / count[1][0])) if count[1][0] else '—'"/>
+                        <td><t t-if="count[1][0]"><span t-out="100 * (count[1][1] - count[1][0]) / count[1][0]" t-options="{'widget': 'float', 'precision': 1}"/>%</t><t t-else="">—</t></td>
                     </tr>
                 </tbody>
             </table>
