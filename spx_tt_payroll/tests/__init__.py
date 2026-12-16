@@ -21,3 +21,4 @@ from . import test_payslip_layout
 
 from . import test_earnings_history
 from . import test_payroll_comparison
+from . import test_attendance_reconciliation

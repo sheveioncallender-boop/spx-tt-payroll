@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <template id="attendance_reconciliation_identity">
+        <strong t-out="row['employee']"/><br/><small><span t-out="row['run']"/> · <span t-out="row['pay_date']"/><br/><span t-out="row['status']"/> · <span t-out="row['basis']"/></small>
+    </template>
+    <template id="attendance_reconciliation_content">
+        <div class="tt-attendance-pay" style="font-family:Arial,sans-serif;color:#253e48">
+            <style>
+                .tt-attendance-pay table {width:100%;border-collapse:collapse;margin:6px 0 15px;font-size:14px}
+                .tt-attendance-pay th {background:#204857;color:white;padding:6px 4px;text-align:right}
+                .tt-attendance-pay td {border-bottom:1px solid #d7e1e3;padding:5px 4px;text-align:right}
+                .tt-attendance-pay th:first-child,.tt-attendance-pay td:first-child {text-align:left}
+                .tt-attendance-pay thead {display:table-header-group}
+                .tt-attendance-pay tr {page-break-inside:avoid}
+                .tt-attendance-pay h3 {page-break-after:avoid;font-size:18px;margin:12px 0 4px}
+                .tt-attendance-pay p {margin:4px 0 8px}
+                .tt-attendance-pay .total {font-weight:bold;background:#eef4f4}
+            </style>
+            <h2 t-out="report['title']"/>
+            <strong t-out="report['company'].name"/>
+            <p t-out="report['filters']"/>
+            <p>Amounts in <span t-out="report['currency'].name"/> · Generated <span t-out="report['generated_at']"/></p>
+            <p t-if="report['is_draft']"><strong>DRAFT INCLUDED · Working payroll figures</strong></p>
+            <p><span t-out="len(report['rows'])"/> included calculation(s) · <span t-out="report['review_count']"/> for review · <span t-out="len(report['omitted'])"/> held or excluded</p>
+            <t t-if="report['rows']">
+                <h3>Attendance and payable hours</h3>
+                <p>Regular worked hours, paid leave, public holidays and signed adjustments make up regular payable hours. Salary is capped at the period’s expected hours. Approved overtime is paid separately.</p>
+                <t t-set="hour_keys" t-value="['scheduled_hours','worked_hours','regular_hours','paid_leave_hours','unpaid_leave_hours','public_holiday_hours','adjustment_hours','payable_hours','overtime_hours']"/>
+                <table><thead><tr>
+                    <th style="width:25%">Employee / payroll</th><th>Expected</th><th>Clocked</th><th>Regular worked</th><th>Paid leave</th><th>Unpaid leave</th><th>Holiday</th><th>Adjustment</th><th>Payable regular</th><th>Approved OT</th>
+                </tr></thead><tbody>
+                    <tr t-foreach="report['rows']" t-as="row">
+                        <td><t t-call="spx_tt_payroll.attendance_reconciliation_identity"/></td>
+                        <td t-foreach="hour_keys" t-as="key"><span t-out="row[key]" t-options="{'widget':'float','precision':2}"/></td>
+                    </tr>
+                    <tr class="total"><td>Report total</td><td t-foreach="hour_keys" t-as="key"><span t-out="report['attendance_totals'][key]" t-options="{'widget':'float','precision':2}"/></td></tr>
+                </tbody></table>
+                <h3>Pay from saved payroll items</h3>
+                <t t-set="pay_keys" t-value="['base_pay','overtime_pay','other_earnings','gross','deductions','net']"/>
+                <table><thead><tr>
+                    <th style="width:25%">Employee / payroll</th><th>Hourly rate / period salary</th><th>Regular pay</th><th>OT pay</th><th>Other earnings</th><th>Gross pay</th><th>Deductions</th><th>Net pay</th>
+                </tr></thead><tbody>
+                    <tr t-foreach="report['rows']" t-as="row">
+                        <td><t t-call="spx_tt_payroll.attendance_reconciliation_identity"/><small t-if="row['regular_run']"><br/>Related: <span t-out="row['regular_run']"/></small></td>
+                        <td><t t-if="row['rate'] is not None or row['period_salary'] is not None" t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="row['rate'] if row['rate'] is not None else row['period_salary']"/></t><t t-else="">—</t></td>
+                        <td t-foreach="pay_keys" t-as="key"><t t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="row[key]"/></t></td>
+                    </tr>
+                    <tr class="total"><td>Report total</td><td/><td t-foreach="pay_keys" t-as="key"><t t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="report['attendance_totals'][key]"/></t></td></tr>
+                </tbody></table>
+            </t>
+            <t t-if="report['review_count']"><h3>Items for review</h3>
+                <table><thead><tr><th>Employee / payroll</th><th>Check result</th><th>Hours difference</th><th>Regular pay difference</th><th>OT pay difference</th><th>Gross difference</th></tr></thead><tbody>
+                    <t t-foreach="report['rows']" t-as="row"><tr t-if="row['issues']">
+                        <td><t t-call="spx_tt_payroll.attendance_reconciliation_identity"/></td><td t-out="row['issues']"/>
+                        <td><span t-if="row['hours_difference'] is not None" t-out="row['hours_difference']" t-options="{'widget':'float','precision':2}"/><t t-else="">—</t></td>
+                        <td t-foreach="['base_difference','ot_difference','gross_difference']" t-as="key"><t t-if="row[key] is not None" t-call="spx_tt_payroll.earnings_history_money"><t t-set="amount" t-value="row[key]"/></t><t t-else="">—</t></td>
+                    </tr></t>
+                </tbody></table>
+            </t>
+            <t t-if="report['adjustments']"><h3>Hours adjustment history</h3>
+                <table><thead><tr><th>Employee / payroll</th><th>Adjusted at</th><th>Adjusted by</th><th>Change (h)</th><th>Reason</th></tr></thead>
+                    <tbody><tr t-foreach="report['adjustments']" t-as="adj"><td><strong t-out="adj['employee']"/><br/><small t-out="adj['run']"/></td><td t-out="adj['adjusted']"/><td t-out="adj['by']"/><td t-out="adj['change_hours']" t-options="{'widget':'float','precision':2}"/><td t-out="adj['reason']"/></tr></tbody>
+                </table>
+            </t>
+            <t t-if="report['omitted']"><h3>Held and excluded calculations · outside totals</h3>
+                <table><thead><tr><th>Employee</th><th>Payroll run</th><th>Pay date</th><th>Review status</th></tr></thead><tbody>
+                    <tr t-foreach="report['omitted']" t-as="row"><td t-out="row['employee']"/><td t-out="row['run']"/><td t-out="row['pay_date']"/><td t-out="row['review']"/></tr>
+                </tbody></table>
+            </t>
+        </div>
+    </template>
+</odoo>

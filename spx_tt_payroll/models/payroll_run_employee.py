@@ -1661,20 +1661,18 @@ class TTPayrollRunEmployee(models.Model):
             issues.append(_("%.2f expected hour(s) are currently missing.") % missing)
         return "\n".join("• %s" % issue for issue in issues)
 
+    def _snapshot_payable_hours(self):
+        """Regular payable hours from the stored components, before separate overtime."""
+        self.ensure_one()
+        payable = max(0.0, self.regular_hours + self.paid_leave_hours
+                      + self.public_holiday_hours + self.attendance_adjustment_hours)
+        if self.pay_basis == "salary" and self.scheduled_hours > 0:
+            return min(self.scheduled_hours, payable)
+        return payable
+
     def _recalculate_payable_hours(self):
         for line in self:
-            candidate = (
-                line.regular_hours
-                + line.paid_leave_hours
-                + line.public_holiday_hours
-                + line.attendance_adjustment_hours
-            )
-            payable = max(0.0, candidate)
-            # Salaried employees are prorated up to their full scheduled period.
-            # Hourly employees are paid for all approved regular hours; approved
-            # overtime remains a separate earning line.
-            if line.pay_basis == "salary" and line.scheduled_hours > 0:
-                payable = min(line.scheduled_hours, payable)
+            payable = line._snapshot_payable_hours()
             missing = max(
                 0.0,
                 line.scheduled_hours - payable - line.unpaid_leave_hours,

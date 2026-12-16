@@ -17,3 +17,4 @@ from . import td4_allocation
 
 from . import earnings_history
 from . import payroll_comparison
+from . import attendance_reconciliation

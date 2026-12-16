@@ -7,6 +7,12 @@ Trinidad & Tobago Payroll provides a complete, easy-to-use attendance-first payr
 
 ## Current Version
 
+Version **19.0.1.9.16** adds **Attendance-to-Pay Reconciliation** under **TT Payroll → Reporting**.
+Filter by pay date or payroll run to trace saved clocked hours, leave, holidays and adjustments
+to regular and overtime pay. The preview, Letter PDF and Excel export show calculation
+differences and outstanding attendance reviews. Off-cycle earnings retain their reference
+to the regular run. The report uses the hours saved on each calculation.
+
 Version **19.0.1.9.15** adds Payroll Comparison. In **TT Payroll → Reporting**, select
 **Payroll Comparison** and enter an earlier and a current pay-date range. The preview, PDF
 and Excel workbook compare saved payroll totals, explain employee net changes through

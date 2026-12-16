@@ -77,6 +77,7 @@
                     <t t-elif="report['kind'] in ('statutory', 'annual')" t-call="spx_tt_payroll.statutory_reporting_content"/>
                     <t t-elif="report['kind'] == 'earnings_history'" t-call="spx_tt_payroll.earnings_history_content"/>
                     <t t-elif="report['kind'] == 'comparison'" t-call="spx_tt_payroll.payroll_comparison_content"/>
+                    <t t-elif="report['kind'] == 'attendance_pay'" t-call="spx_tt_payroll.attendance_reconciliation_content"/>
                     <t t-else="" t-call="spx_tt_payroll.payroll_reporting_content"/>
                 </div>
                 <div class="footer" style="font-size:9px; text-align:right;">TT Payroll · Page <span class="page"/> of <span class="topage"/></div>
@@ -92,6 +93,6 @@
         <field name="name">TT Payroll Report</field><field name="model">spx.tt.payroll.reporting</field>
         <field name="report_type">qweb-pdf</field><field name="report_name">spx_tt_payroll.report_payroll_register</field>
         <field name="paperformat_id" ref="paperformat_payroll_register"/>
-        <field name="print_report_name">('Employee Earnings History' if object.report_kind == 'earnings_history' else 'Payroll Comparison - %s - %s vs' % (object.previous_from, object.previous_to) if object.report_kind == 'comparison' else 'TT Payroll') + ' - %s - %s' % (object.date_from, object.date_to)</field>
+        <field name="print_report_name">('Employee Earnings History' if object.report_kind == 'earnings_history' else 'Payroll Comparison - %s - %s vs' % (object.previous_from, object.previous_to) if object.report_kind == 'comparison' else 'Attendance-to-Pay Reconciliation' if object.report_kind == 'attendance_pay' else 'TT Payroll') + ' - %s - %s' % (object.date_from, object.date_to)</field>
     </record>
 </odoo>
