@@ -4,6 +4,7 @@ import pytz
 
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
+from odoo.tools.misc import formatLang
 
 from .calculation_math import (
     has_opening_balances, monday_dates, opening_applies, projected_contribution_end,
@@ -2106,7 +2107,8 @@ class TTPayrollRunEmployee(models.Model):
     @api.depends("is_off_cycle", "run_state", "review_state", "attendance_loaded_at",
                  "attendance_confirmed", "incomplete_attendance_count", "pending_overtime_hours",
                  "pending_time_off_count", "time_off_attendance_overlap_hours", "missing_hours",
-                 "attendance_adjustment_hours", "hours_adjustment_ids", "attendance_review_note")
+                 "attendance_adjustment_hours", "hours_adjustment_ids", "attendance_review_note",
+                 "paid_leave_hours", "unpaid_leave_hours")
     def _compute_attendance_row(self):
         for line in self:
             can_confirm = False
@@ -2130,8 +2132,14 @@ class TTPayrollRunEmployee(models.Model):
                 message = _("Explain missing hours") if line.missing_hours else _("Explain hours adjustment")
             else:
                 can_confirm = True
-                message = (_("Adjusted hours need confirmation") if line.attendance_adjustment_hours
-                           else _("Hours need confirmation"))
+                if line.attendance_adjustment_hours:
+                    message = _("Adjusted hours need confirmation")
+                elif line.paid_leave_hours:
+                    message = _("Includes %s h paid leave") % formatLang(self.env, line.paid_leave_hours, digits=2)
+                elif line.unpaid_leave_hours:
+                    message = _("Includes %s h unpaid leave") % formatLang(self.env, line.unpaid_leave_hours, digits=2)
+                else:
+                    message = _("Clocked hours await review")
             line.attendance_row_message = message
             line.attendance_row_can_confirm = can_confirm
 
