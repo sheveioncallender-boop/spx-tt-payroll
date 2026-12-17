@@ -119,7 +119,7 @@
                                         <div class="tt-personal"><span t-if="doc.employee_number">ID <b t-esc="doc.employee_number"/></span><span t-if="doc.bir_number">BIR <b t-esc="doc.bir_number"/></span><span t-if="doc.nis_number">NIS <b t-esc="doc.nis_number"/></span></div>
                                     </td>
                                     <td><table class="tt-meta"><colgroup><col style="width:29%"/><col/></colgroup>
-                                        <tr><th>Payroll run</th><td t-field="doc.run_id.name"/></tr>
+                                        <tr><th>Payroll run</th><td><span t-field="doc.run_id.name"/></td></tr>
                                         <tr><th>Pay date</th><td t-esc="dates['payment_date']"/></tr>
                                         <tr><th>Pay period</th><td t-esc="dates['date_start'] + ' – ' + dates['date_end']"/></tr>
                                         <tr t-if="identity.get('frequency')"><th>Frequency</th><td t-esc="identity['frequency']"/></tr>
