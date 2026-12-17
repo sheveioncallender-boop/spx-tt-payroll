@@ -58,6 +58,10 @@ class TestPayslipLayout(HttpCase):
         cells = wage_row.xpath('./td')
         self.assertFalse(cells[1].text_content().strip())
         self.assertFalse(cells[2].text_content().strip())
+        self.assertEqual([node.text_content().strip() for node in tree.xpath(
+            '//table[contains(@class,"tt-matrix")]/tbody/tr/th')], ['Current', 'YTD'])
+        panel_titles = tree.xpath('//table[contains(@class,"tt-band")]//div[@class="tt-section-title"]/span[1]/text()')
+        self.assertEqual(panel_titles, ['Hours / Wages', 'Additions', 'Taxes', 'Deductions', 'Loans'])
         self.assertEqual(before, line.read(['write_date', 'gross_pay', 'net_pay', 'locked_summary', 'locked_identity']))
 
     def test_batch_keeps_each_employee_on_separate_page(self):

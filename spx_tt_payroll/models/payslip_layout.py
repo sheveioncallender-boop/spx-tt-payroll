@@ -63,18 +63,30 @@ class PayslipPrintLayout(models.Model):
 
     def _get_payslip_report_values(self):
         values = super()._get_payslip_report_values()
-        widths = {'wages': 92, 'additions': 190, 'taxes': 190, 'deductions': 190, 'loans': 115}
-        # Share the vertical space across paired sections. Continuation pages
-        # omit the overview and can carry more detail, without shrinking type.
+        detail_keys = ('additions', 'taxes', 'deductions', 'loans')
+        # A large payment and a large outstanding loan balance need separate
+        # numeric columns. Give these cases a half-page panel.
+        wide = any(len('{:,.2f}'.format(rec.amount)) > 9
+                   for key in detail_keys for rec in values[key])
+        wide = wide or any(len('{:,.2f}'.format(rec.remaining_balance)) > 9 for rec in values['loans'])
+        bands = (detail_keys[:2], detail_keys[2:]) if wide else (detail_keys,)
+        widths = ({'wages': 110, 'additions': 157, 'taxes': 157, 'deductions': 157, 'loans': 110}
+                  if wide else {'wages': 110, 'additions': 79, 'taxes': 76, 'deductions': 79, 'loans': 64})
+        values['detail_bands'] = bands
+        values['column_widths'] = (dict.fromkeys(detail_keys, 50) if wide else
+                                   dict(zip(detail_keys, (24, 23, 24, 29))))
+        values['detail_titles'] = dict(zip(detail_keys, ('Additions', 'Taxes', 'Deductions', 'Loans')))
+        values['section_totals'] = dict(zip(detail_keys, (values['addition_total'], values['tax_total'],
+                                                           values['deduction_total'], values['loan_total'])))
         pending = {key: [dict(row) for chunk in paginate_items(values[key], width, budget=100000)
                          for row in chunk] for key, width in widths.items()}
-        groups = (('wages',), ('additions', 'taxes'), ('deductions', 'loans'))
+        groups = (('wages',),) + bands
         pages = []
         while not pages or any(pending.values()):
             demands = [max(sum(len(row['lines']) + 1 for row in pending[key])
                            for key in group) for group in groups]
             budgets = [min(2, demand) for demand in demands]
-            remaining = (12 if not pages else 22) - sum(budgets)
+            remaining = (22 if not pages else 30) - sum(budgets)
             while remaining and any(b < d for b, d in zip(budgets, demands)):
                 for i, demand in enumerate(demands):
                     if remaining and budgets[i] < demand:
@@ -98,7 +110,11 @@ class PayslipPrintLayout(models.Model):
                     page[key] = {'rows': rows, 'finished': not queue, 'present': present}
             pages.append(page)
         values['print_pages'] = pages
+        # Split the matrix before a long YTD amount could collide with its neighbour.
+        wide_summary = any(len('{:,.2f}'.format(values['summary'][period][key])) > 10
+                           for period in ('current', 'ytd') for key, _label in SUMMARY_LABELS)
         values['summary_labels'] = SUMMARY_LABELS
+        values['summary_bands'] = (SUMMARY_LABELS[:5], SUMMARY_LABELS[5:]) if wide_summary else (SUMMARY_LABELS,)
         values['print_dates'] = {key: self.run_id[key].strftime('%d %b %Y') if self.run_id[key] else '-'
                                  for key in ('payment_date', 'date_start', 'date_end')}
         values['payment_state'] = 'Paid' if self.run_state == 'paid' else ('Approved - unpaid' if self.run_state == 'approved' else 'Draft - not final')
