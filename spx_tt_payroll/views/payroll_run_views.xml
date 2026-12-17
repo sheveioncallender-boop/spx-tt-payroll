@@ -173,16 +173,16 @@
                                     <field name="department_id" optional="hide" readonly="1"/>
                                     <field name="pay_basis" optional="hide" readonly="1"/>
                                     <field name="pay_frequency_id" optional="hide" readonly="1"/>
-                                    <field name="scheduled_hours" string="Payroll Expected Hours" optional="hide" readonly="1"/>
-                                    <field name="actual_worked_hours" string="Clocked Hours" optional="show" readonly="1"/>
-                                    <field name="payable_hours" string="Payable Hours" optional="show" readonly="1"/>
-                                    <field name="attendance_adjustment_hours" string="Approved Hours Adjustment" optional="hide" readonly="1"/>
-                                    <field name="attendance_status" widget="badge" optional="show" readonly="1"
+                                    <field name="scheduled_hours" column_invisible="parent.is_off_cycle" string="Payroll Expected Hours" optional="hide" readonly="1"/>
+                                    <field name="actual_worked_hours" column_invisible="parent.is_off_cycle" string="Clocked Hours" optional="show" readonly="1"/>
+                                    <field name="payable_hours" column_invisible="parent.is_off_cycle" string="Payable Hours" optional="show" readonly="1"/>
+                                    <field name="attendance_adjustment_hours" column_invisible="parent.is_off_cycle" string="Approved Hours Adjustment" optional="hide" readonly="1"/>
+                                    <field name="attendance_status" column_invisible="parent.is_off_cycle" widget="badge" optional="show" readonly="1"
                                            decoration-success="attendance_status == 'ready'"
                                            decoration-warning="attendance_status == 'needs_attention'"/>
                                     <field name="currency_id" column_invisible="True"/>
                                     <field name="gross_pay" widget="monetary" sum="Gross"/>
-                                    <field name="total_deductions" widget="monetary" sum="Deductions"/>
+                                    <field name="total_deductions" string="Deductions" widget="monetary" sum="Deductions"/>
                                     <field name="net_pay" widget="monetary" sum="Net"/>
                                     <field name="issue_count" string="Issues" optional="hide"/>
                                     <field name="display_status" string="Review Status" widget="badge"
@@ -215,7 +215,7 @@
                                     <field name="net_pay" widget="monetary" readonly="1"/>
                                 </group>
                                 <group string="Period Information">
-                                    <field name="payroll_year" readonly="1" options="{'format': False}"/>
+                                    <field name="payroll_year" readonly="1" options="{'enable_formatting': False}"/>
                                     <field name="period_day_count" readonly="1"/>
                                     <field name="monday_count" readonly="1"/>
                                     <field name="period_week_count" readonly="1"/>

@@ -92,12 +92,13 @@ class TTPayrollRunEmployee(models.Model):
 
     run_id = fields.Many2one(
         "spx.tt.payroll.run",
+        string="Payroll Run",
         required=True,
         ondelete="cascade",
         index=True,
         check_company=True,
     )
-    run_state = fields.Selection(related="run_id.state", readonly=True)
+    run_state = fields.Selection(related="run_id.state", string="Run Status", readonly=True)
     payment_date = fields.Date(related="run_id.payment_date", store=True, index=True)
     period_start = fields.Date(related="run_id.date_start")
     period_end = fields.Date(related="run_id.date_end")
@@ -393,7 +394,7 @@ class TTPayrollRunEmployee(models.Model):
             ("on_hold", "On Hold"),
             ("excluded", "Excluded"),
         ],
-        string="Status",
+        string="Review Status",
         compute="_compute_issues_and_status",
         store=True,
     )
