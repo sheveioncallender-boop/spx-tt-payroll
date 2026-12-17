@@ -139,7 +139,7 @@
                                 </tr></table>
                                 <t t-foreach="payload['detail_bands']" t-as="band">
                                     <table t-if="any(page[key]['present'] for key in band)" class="tt-layout tt-band">
-                                        <colgroup><col t-foreach="band" t-as="key" t-att-style="'width: %s%%' % payload['column_widths'][key]"/></colgroup>
+                                        <colgroup><col t-foreach="band" t-as="key" t-attf-style="width: {{ payload['column_widths'][key] }}%"/></colgroup>
                                         <tr><td class="tt-column" t-foreach="band" t-as="key">
                                             <t t-call="spx_tt_payroll.payslip_detail_section">
                                                 <t t-set="section" t-value="page[key]"/><t t-set="title" t-value="payload['detail_titles'][key]"/>
