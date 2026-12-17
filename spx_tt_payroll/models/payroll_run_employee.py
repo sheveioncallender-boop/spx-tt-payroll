@@ -98,6 +98,9 @@ class TTPayrollRunEmployee(models.Model):
         check_company=True,
     )
     run_state = fields.Selection(related="run_id.state", readonly=True)
+    payment_date = fields.Date(related="run_id.payment_date", store=True, index=True)
+    period_start = fields.Date(related="run_id.date_start")
+    period_end = fields.Date(related="run_id.date_end")
     company_id = fields.Many2one(
         "res.company",
         related="run_id.company_id",

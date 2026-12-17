@@ -38,6 +38,7 @@ else:
     run = env["spx.tt.payroll.run"].browse(values["run"])
     line = env["spx.tt.payroll.run.employee"].browse(values["line"])
     assert run.state == "paid"
+    assert line.payment_date == run.payment_date
     assert line.gross_pay == values["gross"]
     assert line.net_pay == values["net"]
     assert line.total_deductions == values["deductions"]

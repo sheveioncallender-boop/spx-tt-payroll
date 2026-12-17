@@ -205,7 +205,9 @@ class TTPayrollDashboard(models.TransientModel):
             )
         return dashboard._dashboard_action()
 
-    @api.depends("company_id", "payroll_run_id")
+    @api.depends("company_id", "payroll_run_id.state",
+                 "payroll_run_id.employee_line_ids.review_state",
+                 "payroll_run_id.employee_line_ids.display_status")
     def _compute_dashboard(self):
         Employee = self.env["hr.employee"]
         Run = self.env["spx.tt.payroll.run"]
@@ -694,16 +696,18 @@ class TTPayrollDashboard(models.TransientModel):
         )
 
     def action_open_pending_payslips(self):
-        return self._run_employee_action(
-            [("display_status", "not in", ["ready", "reviewed"])],
-            _("Payslips Pending Review"),
-        )
+        return self._run_employee_action([
+            ("review_state", "not in", ["on_hold", "excluded"]),
+            ("run_state", "not in", ["approved", "paid"]),
+            ("display_status", "not in", ["ready", "reviewed"]),
+        ], _("Payslips Pending Review"))
 
     def action_open_ready_payslips(self):
-        return self._run_employee_action(
-            [("display_status", "in", ["ready", "reviewed"])],
-            _("Payslips Ready"),
-        )
+        return self._run_employee_action([
+            ("review_state", "not in", ["on_hold", "excluded"]),
+            "|", ("run_state", "in", ["approved", "paid"]),
+            ("display_status", "in", ["ready", "reviewed"]),
+        ], _("Payslips Ready"))
 
     def action_open_missing_bank(self):
         return self._run_employee_action(

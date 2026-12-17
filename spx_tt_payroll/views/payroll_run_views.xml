@@ -4,26 +4,22 @@
         <field name="name">spx.tt.payroll.run.list</field>
         <field name="model">spx.tt.payroll.run</field>
         <field name="arch" type="xml">
-            <list string="Payroll Runs"
-                  decoration-info="state == 'attendance_review'"
-                  decoration-warning="state in ['calculated', 'under_review']"
-                  decoration-success="state in ['approved', 'paid']"
-                  decoration-muted="state == 'cancelled'">
+            <list string="Payroll Runs">
                 <field name="name"/>
                 <field name="company_id" groups="base.group_multi_company" optional="show"/>
                 <field name="pay_frequency_id"/>
-                <field name="payroll_group_id" optional="show"/>
+                <field name="payroll_group_id" optional="hide"/>
                 <field name="department_id" optional="hide"/>
-                <field name="date_start"/>
-                <field name="date_end"/>
+                <field name="date_start" optional="hide"/>
+                <field name="date_end" optional="hide"/>
                 <field name="payment_date"/>
-                <field name="employee_count"/>
+                <field name="employee_count" string="Employees"/>
                 <field name="needs_attention_count" optional="show"/>
                 <field name="currency_id" column_invisible="True"/>
                 <field name="gross_pay" widget="monetary" sum="Gross Pay" optional="show"/>
                 <field name="total_deductions" widget="monetary" sum="Deductions" optional="show"/>
                 <field name="net_pay" widget="monetary" sum="Net Pay"/>
-                <field name="state" widget="badge"
+                <field name="state" string="Run Status" widget="badge"
                        decoration-info="state == 'attendance_review'"
                        decoration-warning="state in ['calculated', 'under_review']"
                        decoration-success="state in ['approved', 'paid']"
@@ -37,7 +33,7 @@
         <field name="model">spx.tt.payroll.run</field>
         <field name="arch" type="xml">
             <search>
-                <field name="name"/>
+                <field name="name" string="Run or Employee" filter_domain="['|', ('name', 'ilike', self), ('employee_line_ids.employee_id.name', 'ilike', self)]"/>
                 <field name="pay_frequency_id"/>
                 <field name="payroll_group_id"/>
                 <field name="department_id"/>
@@ -47,7 +43,16 @@
                 <filter name="in_progress" string="In Progress" domain="[('state', 'in', ['attendance_review', 'calculated', 'under_review'])]"/>
                 <filter name="approved" string="Approved" domain="[('state', '=', 'approved')]"/>
                 <filter name="paid" string="Paid" domain="[('state', '=', 'paid')]"/>
+                <filter name="cancelled" string="Cancelled" domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="needs_attention" string="Needs Attention" domain="[('needs_attention_count', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="off_cycle" string="Off-Cycle" domain="[('pay_frequency_id.code', '=', 'OFF_CYCLE')]"/>
+                <separator/>
+                <filter name="pay_date" string="Pay Date" date="payment_date"/>
                 <group>
+                    <filter name="group_pay_date" string="Pay Month" context="{'group_by': 'payment_date:month'}"/>
+                    <filter name="group_department" string="Department" context="{'group_by': 'department_id'}"/>
                     <filter name="group_frequency" string="Pay Frequency" context="{'group_by': 'pay_frequency_id'}"/>
                     <filter name="group_year" string="Payroll Year" context="{'group_by': 'payroll_year'}"/>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
@@ -115,28 +120,6 @@
                         <h1><field name="name"/></h1>
                     </div>
 
-                    <group>
-                        <group string="Pay Period">
-                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
-                            <field name="pay_frequency_id" readonly="state != 'draft'"/>
-                            <field name="regular_run_id" invisible="not is_off_cycle" required="is_off_cycle" readonly="state != 'draft' or employee_count"/>
-                            <field name="supplement_reason" invisible="not is_off_cycle" required="is_off_cycle" readonly="state in ['approved', 'paid', 'cancelled']"/>
-                            <field name="payroll_group_id" invisible="is_off_cycle" readonly="state != 'draft'"/>
-                            <field name="department_id" invisible="is_off_cycle" readonly="state != 'draft'"/>
-                        </group>
-                        <group string="Dates">
-                            <field name="date_start" readonly="state != 'draft'"/>
-                            <field name="date_end" readonly="state != 'draft'"/>
-                            <field name="payment_date" readonly="state in ['approved', 'paid', 'cancelled']"/>
-                            <field name="payroll_year" readonly="1"/>
-                        </group>
-                        <group string="Period Information">
-                            <field name="period_day_count" readonly="1"/>
-                            <field name="monday_count" readonly="1"/>
-                            <field name="period_week_count" readonly="1"/>
-                        </group>
-                    </group>
-
                     <field name="currency_id" invisible="1"/>
                     <div class="o_tt_payroll_summary_grid o_tt_payroll_run_summary">
                         <div class="o_tt_payroll_summary_card">
@@ -148,6 +131,7 @@
                             <span class="o_tt_payroll_caption">Needs Attention</span>
                             <div class="o_tt_payroll_summary_value"><field name="needs_attention_count"/></div>
                             <small><field name="reviewed_count"/> reviewed · <field name="held_count"/> held</small>
+                            <button name="action_open_attention_lines" type="object" string="Review" class="btn-link p-0 ms-2" invisible="not needs_attention_count"/>
                         </div>
                         <div class="o_tt_payroll_summary_card">
                             <span class="o_tt_payroll_caption">Gross Pay</span>
@@ -163,20 +147,33 @@
                         </div>
                     </div>
 
+                    <group>
+                        <group string="Pay Period">
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
+                            <field name="pay_frequency_id" readonly="state != 'draft'"/>
+                            <field name="regular_run_id" invisible="not is_off_cycle" required="is_off_cycle" readonly="state != 'draft' or employee_count"/>
+                            <field name="supplement_reason" invisible="not is_off_cycle" required="is_off_cycle" readonly="state in ['approved', 'paid', 'cancelled']"/>
+                            <field name="payroll_group_id" invisible="is_off_cycle" readonly="state != 'draft'"/>
+                            <field name="department_id" invisible="is_off_cycle" readonly="state != 'draft'"/>
+                        </group>
+                        <group string="Dates">
+                            <field name="date_start" readonly="state != 'draft'"/>
+                            <field name="date_end" readonly="state != 'draft'"/>
+                            <field name="payment_date" readonly="state in ['approved', 'paid', 'cancelled']"/>
+                        </group>
+                    </group>
+
                     <notebook>
                         <page string="Employees" name="employees">
                             <field name="employee_line_ids" readonly="state in ['approved', 'paid', 'cancelled']">
-                                <list editable="bottom" delete="false"
-                                      decoration-danger="display_status == 'needs_attention'"
-                                      decoration-success="display_status == 'reviewed'"
-                                      decoration-muted="display_status in ['on_hold', 'excluded']">
+                                <list editable="bottom" delete="false">
                                     <field name="id" column_invisible="True"/>
                                     <field name="employee_id" readonly="id"/>
                                     <field name="employee_number" optional="hide" readonly="1"/>
-                                    <field name="department_id" optional="show" readonly="1"/>
-                                    <field name="pay_basis" optional="show" readonly="1"/>
-                                    <field name="pay_frequency_id" optional="show" readonly="1"/>
-                                    <field name="scheduled_hours" string="Payroll Expected Hours" optional="show" readonly="1"/>
+                                    <field name="department_id" optional="hide" readonly="1"/>
+                                    <field name="pay_basis" optional="hide" readonly="1"/>
+                                    <field name="pay_frequency_id" optional="hide" readonly="1"/>
+                                    <field name="scheduled_hours" string="Payroll Expected Hours" optional="hide" readonly="1"/>
                                     <field name="actual_worked_hours" string="Clocked Hours" optional="show" readonly="1"/>
                                     <field name="payable_hours" string="Payable Hours" optional="show" readonly="1"/>
                                     <field name="attendance_adjustment_hours" string="Approved Hours Adjustment" optional="hide" readonly="1"/>
@@ -187,8 +184,8 @@
                                     <field name="gross_pay" widget="monetary" sum="Gross"/>
                                     <field name="total_deductions" widget="monetary" sum="Deductions"/>
                                     <field name="net_pay" widget="monetary" sum="Net"/>
-                                    <field name="issue_count" string="Issues"/>
-                                    <field name="display_status" widget="badge"
+                                    <field name="issue_count" string="Issues" optional="hide"/>
+                                    <field name="display_status" string="Review Status" widget="badge"
                                            decoration-danger="display_status == 'needs_attention'"
                                            decoration-info="display_status == 'ready'"
                                            decoration-success="display_status == 'reviewed'"
@@ -217,6 +214,12 @@
                                     <field name="employer_contributions" widget="monetary" readonly="1"/>
                                     <field name="net_pay" widget="monetary" readonly="1"/>
                                 </group>
+                                <group string="Period Information">
+                                    <field name="payroll_year" readonly="1" options="{'format': False}"/>
+                                    <field name="period_day_count" readonly="1"/>
+                                    <field name="monday_count" readonly="1"/>
+                                    <field name="period_week_count" readonly="1"/>
+                                </group>
                             </group>
                         </page>
                         <page string="Notes" name="notes">
@@ -233,26 +236,25 @@
         <field name="name">spx.tt.payroll.run.employee.list</field>
         <field name="model">spx.tt.payroll.run.employee</field>
         <field name="arch" type="xml">
-            <list string="Employee Payroll Calculations"
-                  decoration-danger="display_status == 'needs_attention'"
-                  decoration-success="display_status == 'reviewed'"
-                  decoration-muted="display_status in ['on_hold', 'excluded']">
-                <field name="run_id"/>
+            <list string="Payslips" default_order="payment_date desc, run_id desc, employee_id">
                 <field name="employee_id"/>
-                <field name="employee_number" optional="show"/>
-                <field name="department_id" optional="show"/>
-                <field name="pay_basis"/>
-                <field name="scheduled_hours" string="Payroll Expected Hours" optional="show"/>
-                <field name="actual_worked_hours" string="Clocked Hours" optional="show"/>
-                <field name="payable_hours" string="Payable Hours" optional="show"/>
+                <field name="run_id" string="Payroll Run"/>
+                <field name="payment_date"/>
+                <field name="employee_number" optional="hide"/>
+                <field name="department_id" optional="hide"/>
+                <field name="pay_basis" optional="hide"/>
+                <field name="scheduled_hours" string="Payroll Expected Hours" optional="hide"/>
+                <field name="actual_worked_hours" string="Clocked Hours" optional="hide"/>
+                <field name="payable_hours" string="Payable Hours" optional="hide"/>
                 <field name="attendance_adjustment_hours" string="Approved Hours Adjustment" optional="hide" readonly="1"/>
-                <field name="attendance_status" widget="badge" optional="show"/>
+                <field name="attendance_status" widget="badge" optional="hide"/>
                 <field name="currency_id" column_invisible="True"/>
                 <field name="gross_pay" widget="monetary" sum="Gross"/>
                 <field name="total_deductions" widget="monetary" sum="Deductions"/>
                 <field name="net_pay" widget="monetary" sum="Net"/>
-                <field name="issue_count" string="Issues"/>
-                <field name="display_status" widget="badge"
+                <field name="issue_count" string="Issues" optional="hide"/>
+                <field name="run_state" string="Run Status" widget="badge" decoration-success="run_state in ['approved', 'paid']" decoration-muted="run_state in ['draft', 'cancelled']"/>
+                <field name="display_status" string="Review Status" widget="badge"
                        decoration-danger="display_status == 'needs_attention'"
                        decoration-info="display_status == 'ready'"
                        decoration-success="display_status == 'reviewed'"
@@ -267,17 +269,28 @@
         <field name="model">spx.tt.payroll.run.employee</field>
         <field name="arch" type="xml">
             <search>
-                <field name="employee_id"/>
+                <field name="employee_id" domain="[]" context="{'active_test': False}"/>
+                <field name="employee_number"/>
                 <field name="run_id"/>
                 <field name="department_id"/>
+                <field name="pay_frequency_id"/>
+                <field name="payroll_group_id"/>
                 <filter name="needs_attention" string="Needs Attention" domain="[('display_status', '=', 'needs_attention')]"/>
                 <filter name="ready" string="Ready" domain="[('display_status', '=', 'ready')]"/>
                 <filter name="reviewed" string="Reviewed" domain="[('display_status', '=', 'reviewed')]"/>
                 <filter name="on_hold" string="On Hold" domain="[('display_status', '=', 'on_hold')]"/>
+                <filter name="excluded" string="Excluded" domain="[('display_status', '=', 'excluded')]"/>
+                <separator/>
+                <filter name="finalized" string="Approved or Paid Runs" domain="[('run_state', 'in', ['approved', 'paid'])]"/>
+                <separator/>
+                <filter name="pay_date" string="Pay Date" date="payment_date"/>
                 <group>
+                    <filter name="group_pay_month" string="Pay Month" context="{'group_by': 'payment_date:month'}"/>
+                    <filter name="group_employee" string="Employee" context="{'group_by': 'employee_id'}"/>
+                    <filter name="group_frequency" string="Pay Frequency" context="{'group_by': 'pay_frequency_id'}"/>
                     <filter name="group_run" string="Payroll Run" context="{'group_by': 'run_id'}"/>
                     <filter name="group_department" string="Department" context="{'group_by': 'department_id'}"/>
-                    <filter name="group_status" string="Status" context="{'group_by': 'display_status'}"/>
+                    <filter name="group_status" string="Review Status" context="{'group_by': 'display_status'}"/>
                 </group>
             </search>
         </field>
@@ -361,16 +374,24 @@
                         <field name="employee_image" widget="image" class="oe_avatar o_tt_payroll_avatar" options="{'preview_image': 'employee_image'}"/>
                         <div class="oe_title o_tt_payroll_profile_identity">
                             <h1><field name="employee_id" readonly="1"/></h1>
-                            <div class="o_tt_payroll_profile_line">
+                            <div class="o_tt_payroll_profile_line" invisible="not job_title and not department_id">
                                 <field name="job_title" readonly="1" placeholder="Job Title"/>
-                                <span>·</span>
+                                <span invisible="not job_title or not department_id">·</span>
                                 <field name="department_id" readonly="1" placeholder="Department"/>
                             </div>
                             <div class="o_tt_payroll_profile_line text-muted">
                                 <field name="employee_number" readonly="1" placeholder="Employee / Clock ID"/>
-                                <span>·</span>
+                                <span invisible="not employee_number">·</span>
                                 <field name="run_id" readonly="1"/>
+                                <field name="run_state" string="Run Status" widget="badge"
+                                       decoration-success="run_state in ['approved', 'paid']" decoration-muted="run_state in ['draft', 'cancelled']"/>
                             </div>
+                        </div>
+                        <div class="o_tt_payroll_setup_panel">
+                            <span class="o_tt_payroll_caption">Pay Period</span>
+                            <div><field name="period_start"/> – <field name="period_end"/></div>
+                            <span class="o_tt_payroll_caption mt-2">Pay Date</span>
+                            <field name="payment_date"/>
                         </div>
                         <div class="o_tt_payroll_setup_panel">
                             <span class="o_tt_payroll_caption">Calculation Status</span>
@@ -714,5 +735,17 @@
         <field name="view_mode">form</field>
         <field name="view_id" ref="view_tt_payroll_run_employee_form"/>
         <field name="act_window_id" ref="action_tt_payroll_run_employees"/>
+    </record>
+    <record id="action_tt_payroll_payslips" model="ir.actions.act_window">
+        <field name="name">Payslips</field>
+        <field name="res_model">spx.tt.payroll.run.employee</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_tt_payroll_run_employee_list"/>
+        <field name="search_view_id" ref="view_tt_payroll_run_employee_search"/>
+        <field name="context">{'create': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No payslips found</p>
+            <p>Generate payroll from a pay run, or adjust the current search.</p>
+        </field>
     </record>
 </odoo>

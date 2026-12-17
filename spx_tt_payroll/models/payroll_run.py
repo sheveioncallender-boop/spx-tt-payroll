@@ -408,6 +408,11 @@ class TTPayrollRun(models.Model):
         action["context"] = {"default_run_id": self.id}
         return action
 
+    def action_open_attention_lines(self):
+        action = self.action_open_employee_lines()
+        action["context"]["search_default_needs_attention"] = 1
+        return action
+
     def action_start_attendance_review(self):
         self._check_state({"draft"})
         for run in self:

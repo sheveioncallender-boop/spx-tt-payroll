@@ -246,6 +246,38 @@ class TestCalculationFixes(TransactionCase):
         with self.assertRaises(UserError):
             run.action_approve()
 
+    def test_payslip_date_search_follows_run(self):
+        run, line = self.new_run()
+        run.payment_date = "2026-02-02"
+        self.assertEqual(line.payment_date, run.payment_date)
+        self.assertEqual(line.period_start, run.date_start)
+        self.assertEqual(line.period_end, run.date_end)
+        self.assertEqual(self.env[line._name].search([
+            ("run_id", "=", run.id), ("payment_date", "=", "2026-02-02"),
+        ]), line)
+
+    def test_payslip_cards_open_the_rows_they_count(self):
+        run, line = self.new_run()
+        dashboard = self.env["spx.tt.payroll.dashboard"].create({
+            "company_id": run.company_id.id, "payroll_run_id": run.id,
+        })
+
+        def check_cards():
+            pending = self.env[line._name].search(dashboard.action_open_pending_payslips()["domain"])
+            ready = self.env[line._name].search(dashboard.action_open_ready_payslips()["domain"])
+            self.assertEqual(len(pending), dashboard.payslip_pending_count)
+            self.assertEqual(len(ready), dashboard.payslip_ready_count)
+            self.assertFalse(ready & pending)
+            return ready | pending
+
+        self.assertEqual(check_cards(), line)
+        line.action_place_on_hold()
+        self.assertFalse(check_cards())
+        line.action_include()
+        self.assertEqual(check_cards(), line)
+        line.action_exclude()
+        self.assertFalse(check_cards())
+
     def test_dashboard_compares_matching_payroll_scopes(self):
         run, _ = self.new_run()
         Run = self.env["spx.tt.payroll.run"].with_context(skip_tt_payroll_auto_load=True)

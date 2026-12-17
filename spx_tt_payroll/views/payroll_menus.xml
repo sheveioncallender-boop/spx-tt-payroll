@@ -36,6 +36,10 @@
               sequence="20"
               groups="spx_tt_payroll.group_tt_payroll_user"/>
 
+    <menuitem id="menu_tt_payroll_payslips" name="Payslips"
+              parent="menu_tt_payroll_root" action="action_tt_payroll_payslips"
+              sequence="25" groups="spx_tt_payroll.group_tt_payroll_user"/>
+
     <menuitem id="menu_tt_payroll_attendances"
               name="Attendances"
               parent="menu_tt_payroll_root"
