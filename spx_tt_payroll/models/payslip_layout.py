@@ -71,10 +71,10 @@ class PayslipPrintLayout(models.Model):
         wide = wide or any(len('{:,.2f}'.format(rec.remaining_balance)) > 9 for rec in values['loans'])
         bands = (detail_keys[:2], detail_keys[2:]) if wide else (detail_keys,)
         widths = ({'wages': 110, 'additions': 157, 'taxes': 157, 'deductions': 157, 'loans': 110}
-                  if wide else {'wages': 110, 'additions': 79, 'taxes': 76, 'deductions': 79, 'loans': 64})
+                  if wide else {'wages': 110, 'additions': 76, 'taxes': 106, 'deductions': 71, 'loans': 64})
         values['detail_bands'] = bands
         values['column_widths'] = (dict.fromkeys(detail_keys, 50) if wide else
-                                   dict(zip(detail_keys, (24, 23, 24, 29))))
+                                   dict(zip(detail_keys, (23, 28, 21, 28))))
         values['detail_titles'] = dict(zip(detail_keys, ('Additions', 'Taxes', 'Deductions', 'Loans')))
         values['section_totals'] = dict(zip(detail_keys, (values['addition_total'], values['tax_total'],
                                                            values['deduction_total'], values['loan_total'])))

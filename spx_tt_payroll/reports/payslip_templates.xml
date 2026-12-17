@@ -9,6 +9,7 @@
                 <colgroup>
                     <t t-if="key == 'wages'"><col style="width:37%"/><col style="width:21%"/><col style="width:17%"/><col style="width:25%"/></t>
                     <t t-elif="key == 'loans'"><col style="width:40%"/><col style="width:29%"/><col style="width:31%"/></t>
+                    <t t-elif="key == 'taxes'"><col style="width:65%"/><col style="width:35%"/></t>
                     <t t-else=""><col style="width:60%"/><col style="width:40%"/></t>
                 </colgroup>
                 <thead><tr>
@@ -70,7 +71,8 @@
                         .tt-personal { margin-top: 4px; font-size: 9pt; color: #42565c; }
                         .tt-personal span { display: inline-block; margin-right: 10px; }
                         .tt-meta th, .tt-meta td { padding: 2px 0; border: none; font-size: 10pt; text-align: right; vertical-align: top; }
-                        .tt-meta th { color: #53656c; font-weight: normal; }
+                        .tt-meta, .tt-meta tbody, .tt-meta tr { border: none; }
+                        .tt-meta th { text-align: left; color: #53656c; font-weight: normal; }
                         .tt-meta td { font-weight: bold; word-wrap: break-word; }
                         .tt-band { margin: 0 0 17px; page-break-inside: avoid; }
                         .tt-band > tbody > tr > td.tt-column { padding-right: 11px; }
@@ -93,7 +95,7 @@
                         .tt-payment .tt-payment-line { font-size: 10pt; word-wrap: break-word; }
                         .tt-summary { page-break-inside: avoid; margin-top: 4px; }
                         .tt-summary-title { border-top: 2px solid #235f58; padding: 7px 4px 6px; font-weight: bold; font-size: 12pt; color: #203c39; }
-                        .tt-summary-note { float: right; font-size: 9pt; font-weight: normal; color: #42565c; }
+                        .tt-summary-note { text-align: right; font-size: 9pt; font-weight: normal; color: #42565c; }
                         .tt-matrix { margin-bottom: 5px; }
                         .tt-matrix th, .tt-matrix td { text-align: right; padding: 5px 3px; border: 0; border-bottom: 1px solid #d7e1de; font-size: 9pt; }
                         .tt-matrix thead th { font-size: 8pt; color: #43565a; font-weight: normal; background: #f0f4f3; vertical-align: bottom; }
@@ -109,7 +111,7 @@
                             <div t-if="payload['is_draft']" class="tt-draft-watermark">DRAFT</div>
                             <div class="tt-content">
                                 <div class="tt-mast"><table class="tt-layout"><colgroup><col style="width:65%"/><col/></colgroup><tr>
-                                    <td><img t-if="doc.company_id.logo" t-att-src="image_data_uri(doc.company_id.logo)" class="tt-brand-logo"/>
+                                    <td><img t-if="doc.company_id.logo and not doc.company_id.uses_default_logo" t-att-src="image_data_uri(doc.company_id.logo)" class="tt-brand-logo"/>
                                         <div class="tt-company" t-esc="identity['company']"/></td>
                                     <td class="tt-right"><div class="tt-document-title">Payslip</div><div class="tt-muted" t-esc="payload['payment_state']"/></td>
                                 </tr></table></div>
@@ -149,7 +151,7 @@
                                     </table>
                                 </t>
                                 <div t-if="page_last" class="tt-summary">
-                                    <div class="tt-summary-title">Current / Year-to-date Summary <span class="tt-summary-note">Total deductions this period <b t-esc="'{:,.2f}'.format(doc.total_deductions)"/></span></div>
+                                    <div class="tt-summary-title"><table class="tt-layout"><tr><td>Current / Year-to-date Summary</td><td class="tt-summary-note">Total deductions this period <b t-esc="'{:,.2f}'.format(doc.total_deductions)"/></td></tr></table></div>
                                     <table class="tt-matrix" t-foreach="payload['summary_bands']" t-as="metrics">
                                         <thead><tr><th>Period</th><th t-foreach="metrics" t-as="metric" t-att-class="'tt-net-cell' if metric[0] == 'net' else ''" t-esc="metric[1]"/></tr></thead>
                                         <tbody><tr t-foreach="[('current', 'Current'), ('ytd', 'YTD')]" t-as="period">
