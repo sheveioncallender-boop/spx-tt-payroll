@@ -41,6 +41,42 @@ class TestCalculationFixes(TransactionCase):
         line.action_mark_reviewed()
         return run, line
 
+    def test_monthly_row_confirmation_and_paid_workflow(self):
+        run, line = self.new_run()
+        self.assertFalse(line.attendance_row_can_confirm)
+        self.assertEqual(line.attendance_row_message, "Explain missing hours")
+        self.env["spx.tt.payroll.hours.adjustment.wizard"].create({
+            "run_employee_id": line.id, "adjustment_hours": line.scheduled_hours,
+            "reason": "Monthly test reconciliation",
+        }).action_apply_adjustment()
+        self.assertTrue(line.attendance_row_can_confirm)
+        self.assertEqual(line.attendance_row_message, "Adjusted hours need confirmation")
+        line.action_confirm_attendance()
+        self.assertEqual(line.attendance_row_message, "Confirmed")
+        self.assertFalse(line.attendance_row_can_confirm)
+        line.action_refresh_attendance()
+        self.assertTrue(line.attendance_row_can_confirm)
+        line.action_confirm_attendance()
+        run.action_calculate()
+        line.action_mark_reviewed()
+        run.action_submit_for_review()
+        run.with_user(self.manager).action_approve()
+        net = run.net_pay
+        run.with_user(self.manager).action_mark_paid()
+        self.assertFalse(line.attendance_row_can_confirm)
+        self.assertEqual(run.state, "paid")
+        self.assertEqual(run.net_pay, net)
+
+    def test_monthly_row_explains_open_clocking(self):
+        self.env["hr.attendance"].create({
+            "employee_id": self.employee.id, "check_in": "2026-01-05 08:00:00",
+        })
+        _, line = self.new_run()
+        self.assertEqual(line.attendance_row_message, "Fix missing check-out")
+        self.assertFalse(line.attendance_row_can_confirm)
+        with self.assertRaises(UserError):
+            line.action_confirm_attendance()
+
     def test_native_clocking_loaded_without_changes(self):
         attendance = self.env["hr.attendance"].create({"employee_id": self.employee.id,
             "check_in": "2026-01-05 08:00:00", "check_out": "2026-01-05 17:00:00"})

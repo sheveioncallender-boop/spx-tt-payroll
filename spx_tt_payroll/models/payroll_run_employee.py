@@ -263,6 +263,8 @@ class TTPayrollRunEmployee(models.Model):
     unpaid_hours = fields.Float(string="Total Unpaid / Missing Hours")
     attendance_loaded_at = fields.Datetime(string="Attendance Pulled At", readonly=True)
     attendance_confirmed = fields.Boolean(string="Attendance Confirmed", copy=False)
+    attendance_row_message = fields.Char(string="Attendance", compute="_compute_attendance_row")
+    attendance_row_can_confirm = fields.Boolean(compute="_compute_attendance_row")
     attendance_review_note = fields.Text(
         string="Attendance Review Note",
         help="Explain clocking corrections, paid leave decisions, or accepted unpaid hours.",
@@ -2093,20 +2095,50 @@ class TTPayrollRunEmployee(models.Model):
             line._rebuild_attendance_earnings()
         return {"type": "ir.actions.client", "tag": "reload"}
 
+    def _attendance_review_needs_note(self):
+        self.ensure_one()
+        exception = (self.incomplete_attendance_count or self.pending_overtime_hours
+                     or self.pending_time_off_count or self.time_off_attendance_overlap_hours
+                     or self.missing_hours
+                     or (self.attendance_adjustment_hours and not self.hours_adjustment_ids))
+        return bool(exception and not (self.attendance_review_note or "").strip())
+
+    @api.depends("is_off_cycle", "run_state", "review_state", "attendance_loaded_at",
+                 "attendance_confirmed", "incomplete_attendance_count", "pending_overtime_hours",
+                 "pending_time_off_count", "time_off_attendance_overlap_hours", "missing_hours",
+                 "attendance_adjustment_hours", "hours_adjustment_ids", "attendance_review_note")
+    def _compute_attendance_row(self):
+        for line in self:
+            can_confirm = False
+            if line.is_off_cycle or line.review_state in ("on_hold", "excluded"):
+                message = False
+            elif line.run_state in ("approved", "paid", "cancelled"):
+                message = _("Confirmed") if line.attendance_confirmed else _("Unconfirmed")
+            elif not line.attendance_loaded_at:
+                message = _("Load attendance first")
+            elif line.incomplete_attendance_count:
+                message = _("Fix missing check-out")
+            elif line.pending_overtime_hours:
+                message = _("Review pending overtime")
+            elif line.pending_time_off_count:
+                message = _("Review pending time off")
+            elif line.time_off_attendance_overlap_hours:
+                message = _("Clocked hours overlap time off")
+            elif line.attendance_confirmed:
+                message = _("Confirmed")
+            elif line._attendance_review_needs_note():
+                message = _("Explain missing hours") if line.missing_hours else _("Explain hours adjustment")
+            else:
+                can_confirm = True
+                message = (_("Adjusted hours need confirmation") if line.attendance_adjustment_hours
+                           else _("Hours need confirmation"))
+            line.attendance_row_message = message
+            line.attendance_row_can_confirm = can_confirm
+
     def action_confirm_attendance(self):
         self._check_editable()
         for line in self:
-            unresolved_exception = bool(
-                line.incomplete_attendance_count
-                or line.pending_overtime_hours
-                or line.pending_time_off_count
-                or line.time_off_attendance_overlap_hours
-                or line.missing_hours
-            )
-            manual_adjustment_without_history = bool(
-                line.attendance_adjustment_hours and not line.hours_adjustment_ids
-            )
-            if (unresolved_exception or manual_adjustment_without_history) and not (line.attendance_review_note or "").strip():
+            if line._attendance_review_needs_note():
                 raise UserError(
                     _(
                         "Enter an Attendance Review Note before confirming unresolved attendance exceptions. Manual adjustments made through Adjust Payable Hours already have their own reason history."

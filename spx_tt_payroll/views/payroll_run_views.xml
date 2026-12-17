@@ -177,9 +177,9 @@
                                     <field name="actual_worked_hours" column_invisible="parent.is_off_cycle" string="Clocked Hours" optional="show" readonly="1"/>
                                     <field name="payable_hours" column_invisible="parent.is_off_cycle" string="Payable Hours" optional="show" readonly="1"/>
                                     <field name="attendance_adjustment_hours" column_invisible="parent.is_off_cycle" string="Approved Hours Adjustment" optional="hide" readonly="1"/>
-                                    <field name="attendance_status" column_invisible="parent.is_off_cycle" widget="badge" optional="show" readonly="1"
-                                           decoration-success="attendance_status == 'ready'"
-                                           decoration-warning="attendance_status == 'needs_attention'"/>
+                                    <field name="attendance_row_can_confirm" column_invisible="True"/>
+                                    <field name="attendance_row_message" column_invisible="parent.is_off_cycle"
+                                           class="text-wrap" readonly="1"/>
                                     <field name="currency_id" column_invisible="True"/>
                                     <field name="gross_pay" widget="monetary" sum="Gross"/>
                                     <field name="total_deductions" string="Deductions" widget="monetary" sum="Deductions"/>
@@ -191,6 +191,14 @@
                                            decoration-success="display_status == 'reviewed'"
                                            decoration-warning="display_status == 'on_hold'"
                                            decoration-muted="display_status == 'excluded'"/>
+                                    <button name="action_confirm_attendance" type="object" string="Confirm Attendance"
+                                            column_invisible="parent.is_off_cycle or parent.state in ['approved', 'paid', 'cancelled']"
+                                            invisible="not id or not attendance_row_can_confirm"
+                                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                                    <button name="action_mark_reviewed" type="object" string="Mark Reviewed"
+                                            column_invisible="parent.state not in ['calculated', 'under_review']"
+                                            invisible="not id or display_status != 'ready'"
+                                            groups="spx_tt_payroll.group_tt_payroll_reviewer"/>
                                     <button name="action_open_calculation" type="object" string="Review" icon="fa-external-link"/>
                                     <button name="action_remove_from_run" type="object" string="Remove" icon="fa-times"
                                             invisible="run_state != 'draft'"
