@@ -263,6 +263,9 @@ class TestCalculationFixes(TransactionCase):
         })
 
         def check_cards():
+            # The dashboard is transient. Reload it as the web client does when
+            # returning from a separate payslip review request.
+            dashboard.action_refresh_dashboard()
             pending = self.env[line._name].search(dashboard.action_open_pending_payslips()["domain"])
             ready = self.env[line._name].search(dashboard.action_open_ready_payslips()["domain"])
             self.assertEqual(len(pending), dashboard.payslip_pending_count)

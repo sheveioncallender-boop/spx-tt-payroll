@@ -205,9 +205,7 @@ class TTPayrollDashboard(models.TransientModel):
             )
         return dashboard._dashboard_action()
 
-    @api.depends("company_id", "payroll_run_id.state",
-                 "payroll_run_id.employee_line_ids.review_state",
-                 "payroll_run_id.employee_line_ids.display_status")
+    @api.depends("company_id", "payroll_run_id")
     def _compute_dashboard(self):
         Employee = self.env["hr.employee"]
         Run = self.env["spx.tt.payroll.run"]
