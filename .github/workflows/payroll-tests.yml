@@ -103,7 +103,7 @@ jobs:
       - name: Test payroll accrual, employee bank settlement, statutory remittances and reversals
         run: |
           set -o pipefail
-          docker run --rm --network host -v "$PWD:/mnt/extra-addons:ro" \
+          docker run --rm --network host -e HOST=127.0.0.1 -e PORT=5432 -e USER=odoo -e PASSWORD=odoo -v "$PWD:/mnt/extra-addons:ro" \
             public.ecr.aws/docker/library/odoo:19.0 odoo -d tt_payroll_account_test \
             --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo \
             -i spx_tt_payroll_account --test-enable --test-tags /spx_tt_payroll_account \

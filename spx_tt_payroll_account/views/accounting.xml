@@ -49,6 +49,7 @@
                     <p invisible="tt_ledger_state != 'registered'">Match the wage payment to its bank transaction in Accounting.</p>
                     <p invisible="tt_ledger_state != 'review'">Review the wage matches and payment status in Accounting before closing this run.</p>
                     <p invisible="tt_ledger_state != 'legacy'">This run was paid before Accounting was connected. Its payroll history has been preserved.</p>
+                    <button name="action_tt_liabilities" string="Liabilities and Recoveries" type="object" groups="account.group_account_user" invisible="tt_ledger_state in ('none', 'zero', 'legacy')"/>
                     <button name="action_tt_remit" string="Register Remittance" type="object" groups="account.group_account_user" invisible="tt_ledger_state in ('none', 'draft', 'legacy', 'reversed') or not tt_remit_due"/>
                     <button name="action_tt_prepare_entry" string="Prepare Journal Entry" type="object" groups="account.group_account_manager" invisible="state != 'approved' or tt_ledger_state not in ('none', 'reversed')" confirm="Prepare a draft accrual for this run? First verify that Finance has not already booked this payroll manually."/>
                 </page>

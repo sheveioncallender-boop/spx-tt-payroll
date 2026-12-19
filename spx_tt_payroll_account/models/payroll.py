@@ -79,7 +79,11 @@ class PayrollRun(models.Model):
         currency = self.currency_id
         if currency != self.company_id.currency_id:
             raise UserError(_('The frozen payroll currency differs from the company ledger currency.'))
-        for employee in self.employee_line_ids.filtered(lambda l: l.review_state not in ('on_hold', 'excluded')):
+        employees = self.employee_line_ids.filtered(lambda l: l.review_state not in ('on_hold', 'excluded'))
+        payees = employees.filtered(lambda l: not currency.is_zero(l.net_pay)).employee_id
+        if len(payees.work_contact_id) != len(payees):
+            raise UserError(_('Every payable employee needs a distinct work contact for wage payments.'))
+        for employee in employees:
             person = employee.employee_id.work_contact_id
             if not person:
                 raise UserError(_('Set the work contact on employee %s before posting payroll.', employee.employee_id.name))
@@ -163,6 +167,12 @@ class PayrollRun(models.Model):
     def action_tt_entries(self):
         moves = self.tt_entry_ids | self.tt_entry_ids.reversal_move_ids
         return self._tt_account_action('account.move', moves, _('Payroll Journal Entries'))
+
+    def action_tt_liabilities(self):
+        lines = self._tt_latest_entry().line_ids.filtered(lambda l: l.tt_payroll_role in ('remit', 'recovery'))
+        action = self._tt_account_action('account.move.line', lines, _('Payroll Liabilities and Recoveries'))
+        action.update(view_mode='list,form', res_id=False, context={'group_by': 'partner_id', 'create': False})
+        return action
 
     def action_tt_payments(self):
         lines = self.tt_entry_ids.line_ids.filtered(lambda l: l.tt_payroll_role in ('net', 'remit'))

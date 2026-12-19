@@ -32,12 +32,12 @@ class AccountMove(models.Model):
             raise UserError(_('Keep the payroll entry for audit. Reverse a posted entry to correct it.'))
 
     def button_draft(self):
-        if self.filtered('tt_payroll_run_id'):
+        if self.filtered(lambda m: m.tt_payroll_run_id or (m.state == 'posted' and m.reversed_entry_id.tt_payroll_run_id)):
             raise UserError(_('Use Reverse Entry to correct a posted payroll.'))
         return super().button_draft()
 
     def button_cancel(self):
-        if self.filtered('tt_payroll_run_id'):
+        if self.filtered(lambda m: m.tt_payroll_run_id or (m.state == 'posted' and m.reversed_entry_id.tt_payroll_run_id)):
             raise UserError(_('Use Reverse Entry to correct a posted payroll.'))
         return super().button_cancel()
 
@@ -49,6 +49,8 @@ class AccountMove(models.Model):
                        for line in self.line_ids])
 
     def _tt_check_reversible(self):
+        if self.filtered(lambda move: move.reversed_entry_id.tt_payroll_run_id):
+            raise UserError(_('Create a replacement from the payroll run instead of reversing its reversal.'))
         for move in self.filtered('tt_payroll_run_id'):
             if move.reversal_move_ids.filtered(lambda rev: rev.state != 'cancel'):
                 raise UserError(_('A reversal already exists for this payroll entry.'))
@@ -68,6 +70,18 @@ class AccountMove(models.Model):
         # The reversal wizard can also schedule a reversal for a later date.
         for move in self.filtered(lambda m: m.reversed_entry_id.tt_payroll_run_id):
             original = move.reversed_entry_id
+            if (original.reversal_move_ids - move).filtered(lambda other: other.state == 'posted'):
+                raise UserError(_('A posted reversal already exists for this payroll.'))
+            def totals(lines, sign):
+                result = {}
+                for line in lines:
+                    key = (line.account_id.id, line.partner_id.id, line.currency_id.id)
+                    amount, foreign = result.get(key, (0, 0))
+                    result[key] = (line.company_currency_id.round(amount + sign * line.balance),
+                                   line.currency_id.round(foreign + sign * line.amount_currency))
+                return result
+            if totals(move.line_ids, -1) != totals(original.line_ids, 1):
+                raise UserError(_('The reversal must exactly offset the payroll accounts, partners and amounts.'))
             if any(line.matched_debit_ids or line.matched_credit_ids for line in original.line_ids):
                 raise UserError(_('Undo payroll payment and recovery matches before posting the reversal.'))
         return super()._post(soft)
@@ -79,6 +93,16 @@ class AccountMoveLine(models.Model):
     tt_payroll_role = fields.Selection([('expense', 'Expense'), ('net', 'Employee pay'),
                                         ('remit', 'Remittance'), ('recovery', 'Employee recovery')],
                                        readonly=True, copy=False)
+
+
+    def write(self, vals):
+        protected = {'account_id', 'partner_id', 'move_id', 'balance', 'debit', 'credit',
+                     'amount_currency', 'currency_id', 'date_maturity', 'tt_payroll_role'}
+        if protected.intersection(vals) and any(
+                line.move_id.state == 'posted' and (line.move_id.tt_payroll_run_id or line.move_id.reversed_entry_id.tt_payroll_run_id)
+                for line in self):
+            raise UserError(_('Reverse the payroll journal entry to change posted payroll lines.'))
+        return super().write(vals)
 
 
 class PaymentRegister(models.TransientModel):

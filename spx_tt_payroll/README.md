@@ -64,7 +64,13 @@ unsupported. Exclude employees not receiving an additional payment.
 
 Use **Employees > Statutory > PAYE / TD1 Settings** only for approved employee-specific deductions, tax credits, pension status, or opening year-to-date balances. For opening amounts, enter **Balances Through**; undated or overlapping migration balances prevent approval.
 
-This module remains independent from Accounting and the Trinidad accounting localization.
+### Accounting
+
+When both Accounting and TT Payroll are installed, the companion addon **TT Payroll Accounting** connects them. On an existing database, update the Apps list and install the companion. In **Accounting → Configuration → Payroll Accounting**, select the company, miscellaneous payroll journal, wage expense account and a reconcilable payable for employees. Map PAYE, Health Surcharge and both NIS contributions to the approved accounts and payees. Map the expense side of employer contributions too. Map loan and advance recoveries to the reconcilable employee receivable. Choose the outstanding payments account on the bank journal’s outbound payment method.
+
+Approval prepares one balanced draft accrual dated at period end. Finance posts it using the run’s **Journal Entries** button. **Register Wage Payment** opens Odoo’s payment wizard for employee wages. Match the bank outflow in Accounting, then use **Mark Paid** on the run. For partial payments, the remaining wages stay open. Cash settlement follows the cash journal. Use **Accounting → Liabilities and Recoveries** on the run to review or select individual payees, or **Register Remittance** for the remaining payables. Posting feeds the general ledger, profit and loss, balance sheet and partner balances through the selected accounts.
+
+Historical paid runs are never automatically posted. For an earlier approved, unpaid run, Finance should verify whether it was already booked before using **Prepare Journal Entry**. Correct a posted accrual through **Reverse Entry**. After undoing existing payment matches and posting a full reversal, Finance can prepare a replacement for an approved unpaid run. Actual transfers and statutory submissions follow the company’s bank and filing processes.
 
 
 ## v1.4.3 PAYE earning treatment

@@ -30,8 +30,8 @@ PAYE supplementary CSV preparation; a live payroll dashboard; multi-company
 support; and compatibility with Odoo 19 Community and Enterprise.
 
 The module remains independent from Accounting and the Trinidad accounting
-localization. Optional accounting integration can be added without making
-payroll dependent on a specific chart of accounts or localization.
+localization. TT Payroll Accounting connects payroll to journal entries,
+payments, remittances and bank reconciliation when Accounting is installed.
 
 Created and developed by Spxcorp Limited.
     """,
