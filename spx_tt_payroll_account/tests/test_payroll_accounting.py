@@ -1,0 +1,130 @@
+from odoo import Command
+from odoo.exceptions import UserError
+from odoo.tests import tagged
+from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.addons.spx_tt_payroll.tests import test_calculation_fixes as calc
+
+
+@tagged('post_install', '-at_install')
+class TestPayrollAccounting(AccountTestInvoicingCommon):
+    new_run = calc.TestCalculationFixes.new_run
+    full_pay = calc.TestCalculationFixes.full_pay
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.monthly = cls.env.ref('spx_tt_payroll.pay_frequency_monthly')
+        cls.env.user.group_ids |= cls.env.ref('spx_tt_payroll.group_tt_payroll_manager')
+        cls.employee = cls.env['hr.employee'].create({
+            'name': 'QA Wages', 'company_id': cls.env.company.id, 'birthday': '1980-01-01',
+            'tt_payroll_status': 'active', 'tt_pay_type': 'monthly', 'tt_monthly_salary': 9500,
+            'tt_pay_frequency_id': cls.monthly.id, 'tt_payment_method': 'cash',
+            'tt_bir_number': 'TEST-BIR', 'tt_nis_number': 'TEST-NIS',
+        })
+        cls.authority = cls.env['res.partner'].create({'name': 'QA statutory authority'})
+        expense = cls.company_data['default_account_expense']
+        payable = cls.company_data['default_account_payable']
+        rules = []
+        for code in ('paye', 'health_surcharge', 'employee_nis', 'employer_nis'):
+            rules.append(Command.create({'pay_item_id': cls.env.ref('spx_tt_payroll.pay_item_' + code).id,
+                                         'debit_id': expense.id if code == 'employer_nis' else False,
+                                         'credit_id': payable.id, 'partner_id': cls.authority.id}))
+        cls.cfg = cls.env['spx.tt.payroll.account.setup'].create({
+            'company_id': cls.env.company.id, 'journal_id': cls.company_data['default_journal_misc'].id,
+            'wage_account_id': expense.id, 'net_account_id': payable.id, 'rule_ids': rules})
+
+    def register(self, action, amount=None):
+        bank = self.company_data['default_journal_bank']
+        vals = {'journal_id': bank.id, 'payment_date': '2026-01-31',
+                'payment_method_line_id': self.outbound_payment_method_line.id}
+        if amount is not None:
+            vals['amount'] = amount
+        wizard = self.env['account.payment.register'].with_context(**action['context']).create(vals)
+        return wizard._create_payments()
+
+    def match_bank(self, payment):
+        bank = self.company_data['default_journal_bank']
+        stmt = self.env['account.bank.statement.line'].create({
+            'journal_id': bank.id, 'date': '2026-01-31', 'payment_ref': 'QA transfer',
+            'amount': -payment.amount, 'partner_id': payment.partner_id.id,
+            'counterpart_account_id': payment.outstanding_account_id.id})
+        bank_line = stmt.move_id.line_ids.filtered(lambda l: l.account_id == payment.outstanding_account_id)
+        clearing = payment.move_id.line_ids.filtered(lambda l: l.account_id == payment.outstanding_account_id)
+        (bank_line | clearing).reconcile()
+        self.env.invalidate_all()
+        return stmt
+
+    def test_approval_to_bank_and_statutory_remittance(self):
+        run, employee = self.full_pay()
+        run.action_approve()
+        move = run.tt_entry_ids
+        self.assertEqual(len(move), 1)
+        self.assertEqual(move.state, 'draft')
+        self.assertAlmostEqual(sum(move.line_ids.mapped('balance')), 0)
+        self.assertAlmostEqual(sum(move.line_ids.filtered(lambda l: l.tt_payroll_role == 'expense').mapped('debit')),
+                               employee.gross_pay + employee.employer_contribution_total)
+        self.assertEqual(run.action_tt_prepare_entry()['res_id'], move.id)
+        with self.assertRaises(UserError):
+            run.action_mark_paid()
+        move.action_post()
+        self.assertAlmostEqual(run.tt_wages_due, employee.net_pay)
+        due = employee.total_deductions + employee.employer_contribution_total
+        self.assertAlmostEqual(run.tt_remit_due, due)
+        self.assertEqual(run.tt_ledger_state, 'posted')
+        first = self.register(run.action_tt_pay_wages(), 100)
+        self.assertAlmostEqual(run.tt_wages_due, employee.net_pay - 100)
+        self.match_bank(first)
+        last = self.register(run.action_tt_pay_wages())
+        self.assertEqual(run.tt_ledger_state, 'registered')
+        with self.assertRaises(UserError):
+            run.action_mark_paid()
+        self.match_bank(last)
+        self.assertEqual(run.tt_ledger_state, 'settled')
+        run.action_mark_paid()
+        self.assertEqual(run.state, 'paid')
+        self.assertAlmostEqual(run.tt_remit_due, due)
+        with self.assertRaises(UserError):
+            run.action_tt_pay_wages()
+        remittances = self.register(run.action_tt_remit())
+        self.assertAlmostEqual(sum(remittances.mapped('amount')), due)
+        for payment in remittances:
+            self.match_bank(payment)
+        self.assertAlmostEqual(run.tt_remit_due, 0)
+        self.assertEqual(run.tt_payment_count, len(first | last | remittances))
+
+    def test_mapping_failure_rolls_back_and_reversal_allows_one_replacement(self):
+        run, _employee = self.full_pay()
+        rule = self.cfg.rule_ids.filtered(lambda r: r.pay_item_id.statutory_code == 'employer_nis')
+        vals = {'setup_id': self.cfg.id, 'pay_item_id': rule.pay_item_id.id, 'credit_id': rule.credit_id.id,
+                'debit_id': rule.debit_id.id, 'partner_id': rule.partner_id.id}
+        rule.unlink()
+        with self.assertRaisesRegex(UserError, 'Map'), self.env.cr.savepoint():
+            run.action_approve()
+        self.assertFalse(run.tt_entry_ids)
+        self.assertNotEqual(run.state, 'approved')
+        self.env['spx.tt.payroll.account.rule'].create(vals)
+        run.action_approve()
+        move = run.tt_entry_ids
+        move.action_post()
+        reverse = move._reverse_moves([{'date': move.date}], cancel=True)
+        self.assertEqual(reverse.state, 'posted')
+        self.assertEqual(run.tt_ledger_state, 'reversed')
+        with self.assertRaises(UserError):
+            run.action_mark_paid()
+        run.action_tt_prepare_entry()
+        self.assertEqual(len(run.tt_entry_ids), 2)
+        run.action_tt_prepare_entry()
+        self.assertEqual(len(run.tt_entry_ids), 2)
+        self.assertEqual(run.tt_ledger_state, 'draft')
+
+    def test_protect_origin_and_approved_amounts(self):
+        run, _employee = self.full_pay()
+        run.action_approve()
+        move = run.tt_entry_ids
+        with self.assertRaises(UserError):
+            move.write({'tt_payroll_run_id': False})
+        with self.assertRaises(UserError):
+            move.unlink()
+        move.line_ids.filtered(lambda l: l.tt_payroll_role == 'net').partner_id = self.authority
+        with self.assertRaisesRegex(UserError, 'Restore'):
+            move.action_post()

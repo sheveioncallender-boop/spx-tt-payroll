@@ -1,0 +1,65 @@
+<odoo>
+    <record id="setup_list" model="ir.ui.view">
+        <field name="name">Payroll Accounting Setups</field><field name="model">spx.tt.payroll.account.setup</field>
+        <field name="arch" type="xml"><list><field name="company_id"/><field name="journal_id"/><field name="wage_account_id"/><field name="net_account_id"/></list></field>
+    </record>
+    <record id="setup_form" model="ir.ui.view">
+        <field name="name">Payroll Accounting Setup</field><field name="model">spx.tt.payroll.account.setup</field>
+        <field name="arch" type="xml"><form string="Payroll Accounting"><sheet>
+            <group><group><field name="company_id"/><field name="journal_id"/></group>
+                <group><field name="wage_account_id"/><field name="net_account_id"/></group></group>
+            <separator string="Pay item accounts"/>
+            <p class="text-muted">Earnings use the wage expense account unless mapped below. Map every deduction and employer contribution. For a loan recovery, select the receivable and leave the payee blank.</p>
+            <field name="rule_ids"><list editable="bottom">
+                <field name="company_id" column_invisible="True"/><field name="pay_item_id"/>
+                <field name="debit_id"/><field name="credit_id"/><field name="partner_id"/>
+            </list></field>
+        </sheet></form></field>
+    </record>
+    <record id="setup_action" model="ir.actions.act_window">
+        <field name="name">Payroll Accounting</field><field name="res_model">spx.tt.payroll.account.setup</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="setup_menu" name="Payroll Accounting" action="setup_action" parent="spx_tt_payroll.menu_tt_payroll_configuration" groups="account.group_account_manager" sequence="50"/>
+    <menuitem id="finance_setup_menu" name="Payroll Accounting" action="setup_action" parent="account.menu_finance_configuration" groups="account.group_account_manager" sequence="95"/>
+    <record id="run_accounting_form" model="ir.ui.view">
+        <field name="name">TT Payroll run accounting</field><field name="model">spx.tt.payroll.run</field>
+        <field name="inherit_id" ref="spx_tt_payroll.view_tt_payroll_run_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_mark_paid']" position="attributes">
+                <attribute name="invisible">state != 'approved' or tt_ledger_state not in ('zero', 'settled')</attribute>
+            </xpath>
+            <xpath expr="//button[@name='action_mark_paid']" position="before">
+                <button name="action_tt_pay_wages" string="Register Wage Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'posted'"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_tt_entries" type="object" class="oe_stat_button" icon="fa-book" invisible="not tt_entry_count" groups="account.group_account_user">
+                    <field name="tt_entry_count" widget="statinfo" string="Journal Entries"/>
+                </button>
+                <button name="action_tt_payments" type="object" class="oe_stat_button" icon="fa-money" invisible="not tt_payment_count" groups="account.group_account_user">
+                    <field name="tt_payment_count" widget="statinfo" string="Payments"/>
+                </button>
+            </xpath>
+            <xpath expr="//page[@name='summary']" position="after">
+                <page string="Accounting" name="tt_accounting" invisible="state not in ('approved', 'paid')">
+                    <group><group><field name="tt_ledger_state"/>
+                        <field name="tt_wages_due" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/>
+                        <field name="tt_remit_due" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/></group></group>
+                    <p invisible="tt_ledger_state != 'draft'">Open Journal Entries to review and post payroll in Accounting.</p>
+                    <p invisible="tt_ledger_state != 'registered'">Match the wage payment to its bank transaction in Accounting.</p>
+                    <p invisible="tt_ledger_state != 'review'">Review the wage matches and payment status in Accounting before closing this run.</p>
+                    <p invisible="tt_ledger_state != 'legacy'">This run was paid before Accounting was connected. Its payroll history has been preserved.</p>
+                    <button name="action_tt_remit" string="Register Remittance" type="object" groups="account.group_account_user" invisible="tt_ledger_state in ('none', 'draft', 'legacy', 'reversed') or not tt_remit_due"/>
+                    <button name="action_tt_prepare_entry" string="Prepare Journal Entry" type="object" groups="account.group_account_manager" invisible="state != 'approved' or tt_ledger_state not in ('none', 'reversed')" confirm="Prepare a draft accrual for this run? First verify that Finance has not already booked this payroll manually."/>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="move_payroll_origin_form" model="ir.ui.view">
+        <field name="name">Journal Entry Payroll Origin</field><field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml"><xpath expr="//field[@name='ref'][1]" position="after">
+            <field name="tt_payroll_run_id" invisible="not tt_payroll_run_id" groups="spx_tt_payroll.group_tt_payroll_user"/>
+        </xpath></field>
+    </record>
+</odoo>

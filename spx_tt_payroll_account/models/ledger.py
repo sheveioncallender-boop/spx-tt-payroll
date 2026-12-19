@@ -1,0 +1,106 @@
+from odoo import api, fields, models, _
+from odoo.exceptions import UserError
+
+# Only the approved payroll workflow can bind an entry to a run.
+GENERATE = object()
+LINK_FIELDS = {'tt_payroll_run_id', 'tt_payroll_snapshot'}
+
+
+class AccountMove(models.Model):
+    _inherit = 'account.move'
+
+    tt_payroll_run_id = fields.Many2one('spx.tt.payroll.run', string='TT Payroll Run', index='btree_not_null',
+                                        readonly=True, copy=False, ondelete='restrict')
+    tt_payroll_snapshot = fields.Json(readonly=True, copy=False, groups='base.group_no_one')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if self.env.context.get('tt_payroll_generate') is not GENERATE:
+            if any(vals.get(key) for vals in vals_list for key in LINK_FIELDS) or any(
+                    self.env.context.get('default_' + key) for key in LINK_FIELDS):
+                raise UserError(_('Create payroll entries from the payroll run.'))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if LINK_FIELDS.intersection(vals):
+            raise UserError(_('The source of a payroll journal entry is permanent.'))
+        return super().write(vals)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_payroll_history(self):
+        if self.filtered('tt_payroll_run_id'):
+            raise UserError(_('Keep the payroll entry for audit. Reverse a posted entry to correct it.'))
+
+    def button_draft(self):
+        if self.filtered('tt_payroll_run_id'):
+            raise UserError(_('Use Reverse Entry to correct a posted payroll.'))
+        return super().button_draft()
+
+    def button_cancel(self):
+        if self.filtered('tt_payroll_run_id'):
+            raise UserError(_('Use Reverse Entry to correct a posted payroll.'))
+        return super().button_cancel()
+
+    def _tt_signature(self):
+        self.ensure_one()
+        return sorted([[line.account_id.id, line.partner_id.id or 0, line.tt_payroll_role or '',
+                        self.company_currency_id.round(line.balance), line.currency_id.id,
+                        line.currency_id.round(line.amount_currency), str(line.date_maturity or '')]
+                       for line in self.line_ids])
+
+    def _tt_check_reversible(self):
+        for move in self.filtered('tt_payroll_run_id'):
+            if move.reversal_move_ids.filtered(lambda rev: rev.state != 'cancel'):
+                raise UserError(_('A reversal already exists for this payroll entry.'))
+            if any(line.matched_debit_ids or line.matched_credit_ids for line in move.line_ids):
+                raise UserError(_('Undo payroll payment and recovery matches before reversing the accrual.'))
+
+    def _reverse_moves(self, default_values_list=None, cancel=False):
+        self._tt_check_reversible()
+        return super()._reverse_moves(default_values_list, cancel)
+
+    def _post(self, soft=True):
+        for move in self.filtered('tt_payroll_run_id'):
+            snap = move.sudo().tt_payroll_snapshot
+            if (move.move_type != 'entry' or move.journal_id.id != snap['journal']
+                    or move.company_id.id != snap['company'] or move._tt_signature() != snap['lines']):
+                raise UserError(_('Restore the approved payroll accounts, amounts, partners and due dates before posting.'))
+        # The reversal wizard can also schedule a reversal for a later date.
+        for move in self.filtered(lambda m: m.reversed_entry_id.tt_payroll_run_id):
+            original = move.reversed_entry_id
+            if any(line.matched_debit_ids or line.matched_credit_ids for line in original.line_ids):
+                raise UserError(_('Undo payroll payment and recovery matches before posting the reversal.'))
+        return super()._post(soft)
+
+
+class AccountMoveLine(models.Model):
+    _inherit = 'account.move.line'
+
+    tt_payroll_role = fields.Selection([('expense', 'Expense'), ('net', 'Employee pay'),
+                                        ('remit', 'Remittance'), ('recovery', 'Employee recovery')],
+                                       readonly=True, copy=False)
+
+
+class PaymentRegister(models.TransientModel):
+    _inherit = 'account.payment.register'
+
+    def _create_payments(self):
+        lines = self.line_ids.filtered(lambda line: line.move_id.tt_payroll_run_id)
+        if lines:
+            # Two open payment dialogs must never spend the same payroll balance.
+            lines.flush_recordset()
+            self.env.cr.execute('SELECT id FROM account_move_line WHERE id IN %s ORDER BY id FOR UPDATE', [tuple(lines.ids)])
+            lines.invalidate_recordset(['amount_residual', 'reconciled'])
+            if any(line.reconciled or line.move_id.state != 'posted' or line.tt_payroll_role not in ('net', 'remit')
+                   or line.move_id.reversal_move_ids.filtered(lambda m: m.state != 'cancel') for line in lines):
+                raise UserError(_('Reopen the payment from the run to use the current unpaid payroll lines.'))
+            if self.payment_difference_handling == 'reconcile' and not self.currency_id.is_zero(self.payment_difference):
+                raise UserError(_('Keep the remaining payroll balance open when making a partial payment.'))
+        payments = super()._create_payments()
+        if lines:
+            for payment in payments:
+                if not payment.move_id or not payment.outstanding_account_id:
+                    raise UserError(_('Configure an outstanding payments account on the selected payment method.'))
+                if payment.journal_id.type == 'bank' and payment.outstanding_account_id == payment.journal_id.default_account_id:
+                    raise UserError(_('Use a separate outstanding payments account so Finance can match the bank statement.'))
+        return payments

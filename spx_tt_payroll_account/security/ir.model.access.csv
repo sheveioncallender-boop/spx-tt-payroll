@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+setup_manager,Payroll accounting setup,model_spx_tt_payroll_account_setup,account.group_account_manager,1,1,1,1
+mapping_manager,Payroll account mappings,model_spx_tt_payroll_account_rule,account.group_account_manager,1,1,1,1

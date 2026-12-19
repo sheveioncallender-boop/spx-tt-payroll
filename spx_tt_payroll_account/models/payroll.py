@@ -1,0 +1,187 @@
+from collections import defaultdict
+
+from odoo import api, fields, models, Command, _
+from odoo.exceptions import UserError
+
+from .ledger import GENERATE
+
+
+class PayrollRun(models.Model):
+    _inherit = 'spx.tt.payroll.run'
+
+    tt_entry_ids = fields.One2many('account.move', 'tt_payroll_run_id', string='Journal Entries')
+    tt_entry_count = fields.Integer(compute='_compute_accounting', compute_sudo=True)
+    tt_payment_count = fields.Integer(compute='_compute_accounting', compute_sudo=True)
+    tt_wages_due = fields.Monetary(string='Wages outstanding', compute='_compute_accounting', compute_sudo=True)
+    tt_remit_due = fields.Monetary(string='Remittances outstanding', compute='_compute_accounting', compute_sudo=True)
+    tt_ledger_state = fields.Selection([
+        ('none', 'No entry'), ('legacy', 'Historical payroll'), ('zero', 'Zero payroll'), ('draft', 'Draft entry'),
+        ('posted', 'Wages outstanding'), ('registered', 'Awaiting settlement'), ('settled', 'Wages settled'),
+        ('reversed', 'Reversal'), ('review', 'Review settlement'),
+    ], string='Accounting status', compute='_compute_accounting', compute_sudo=True)
+
+    def _tt_latest_entry(self):
+        return self.tt_entry_ids.sorted('id')[-1:]
+
+    def _tt_has_amounts(self):
+        return any(not self.currency_id.is_zero(i.amount) for i in self.employee_line_ids.filtered(
+            lambda l: l.review_state not in ('on_hold', 'excluded')).item_line_ids)
+
+    @staticmethod
+    def _tt_counterparts(lines):
+        return lines.matched_debit_ids.debit_move_id | lines.matched_credit_ids.credit_move_id
+
+    @api.depends('state', 'tt_entry_ids.state', 'tt_entry_ids.reversal_move_ids.state',
+                 'tt_entry_ids.line_ids.amount_residual', 'tt_entry_ids.line_ids.tt_payroll_role',
+                 'tt_entry_ids.line_ids.matched_debit_ids.debit_move_id.move_id.origin_payment_id.is_matched',
+                 'tt_entry_ids.line_ids.matched_debit_ids.debit_move_id.move_id.origin_payment_id.reconciled_statement_line_ids')
+    def _compute_accounting(self):
+        for run in self:
+            move = run._tt_latest_entry()
+            wages = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
+            remit = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit')
+            run.tt_entry_count = len(run.tt_entry_ids)
+            run.tt_payment_count = len(run._tt_counterparts(wages | remit).move_id.origin_payment_id)
+            run.tt_wages_due = -sum(wages.mapped('amount_residual')) if move.state == 'posted' else 0
+            run.tt_remit_due = -sum(remit.mapped('amount_residual')) if move.state == 'posted' else 0
+            if not move:
+                state = 'legacy' if run.state == 'paid' else 'none'
+                if run.state == 'approved' and not run._tt_has_amounts():
+                    state = 'zero'
+            elif move.reversal_move_ids.filtered(lambda m: m.state != 'cancel') or move.state == 'cancel':
+                state = 'reversed'
+            elif move.state == 'draft':
+                state = 'draft'
+            elif any(not l.reconciled for l in wages):
+                state = 'review' if run.state == 'paid' else 'posted'
+            else:
+                counterparts = run._tt_counterparts(wages)
+                payments = counterparts.move_id.origin_payment_id
+                if any(not l.move_id.statement_line_id and not l.move_id.origin_payment_id for l in counterparts):
+                    state = 'review'
+                elif any(p.state in ('draft', 'canceled', 'rejected') or not p.is_matched
+                         or (p.journal_id.type == 'bank' and not p.reconciled_statement_line_ids) for p in payments):
+                    state = 'review' if run.state == 'paid' else 'registered'
+                else:
+                    state = 'settled'
+            run.tt_ledger_state = state
+
+    def _tt_prepare_accrual(self):
+        self.ensure_one()
+        if not self._tt_has_amounts():
+            return
+        cfg = self.env['spx.tt.payroll.account.setup'].search([('company_id', '=', self.company_id.id)], limit=1)
+        if not cfg:
+            raise UserError(_('Finance must configure Payroll Accounting for %s before approving payroll.', self.company_id.name))
+        cfg._check_configuration()
+        mappings = {rule.pay_item_id.id: rule for rule in cfg.rule_ids}
+        amounts = defaultdict(float)
+        currency = self.currency_id
+        if currency != self.company_id.currency_id:
+            raise UserError(_('The frozen payroll currency differs from the company ledger currency.'))
+        for employee in self.employee_line_ids.filtered(lambda l: l.review_state not in ('on_hold', 'excluded')):
+            person = employee.employee_id.work_contact_id
+            if not person:
+                raise UserError(_('Set the work contact on employee %s before posting payroll.', employee.employee_id.name))
+            for item in employee.item_line_ids:
+                if currency.is_zero(item.amount):
+                    continue
+                rule = mappings.get(item.pay_item_id.id)
+                if rule:
+                    rule._check_mapping()
+                elif item.category != 'earning':
+                    raise UserError(_('Map %s in Payroll Accounting before approving this run.', item.pay_item_id.name))
+                label = item.pay_item_id.name
+                if item.category in ('earning', 'employer'):
+                    account = rule.debit_id if rule else cfg.wage_account_id
+                    amounts[('expense', account.id, False, label)] += item.amount
+                if item.category in ('deduction', 'employer'):
+                    recover = rule.credit_id.account_type != 'liability_payable'
+                    partner = person if recover else rule.partner_id
+                    amounts[('recovery' if recover else 'remit', rule.credit_id.id, partner.id, label)] -= item.amount
+            amounts[('net', cfg.net_account_id.id, person.id, _('Net wages · %s', employee.employee_id.name))] -= employee.net_pay
+        vals, signature = [], []
+        for (role, account_id, partner_id, label), amount in amounts.items():
+            balance = currency.round(amount)
+            if currency.is_zero(balance):
+                continue
+            account = self.env['account.account'].browse(account_id)
+            if not account.active or (account.currency_id and account.currency_id != currency):
+                raise UserError(_('Select an active payroll account compatible with %s for %s.', currency.name, label))
+            maturity = self.payment_date if account.account_type in ('liability_payable', 'asset_receivable') else False
+            vals.append(Command.create({'name': label, 'account_id': account_id, 'partner_id': partner_id,
+                                        'tt_payroll_role': role, 'date_maturity': maturity,
+                                        'debit': max(0.0, balance), 'credit': max(0.0, -balance)}))
+            signature.append([account_id, partner_id or 0, role, balance, currency.id, balance, str(maturity or '')])
+        if not currency.is_zero(sum(s[3] for s in signature)):
+            raise UserError(_('The approved payroll does not balance to the cent. Review the employee totals.'))
+        if not vals:
+            raise UserError(_('The payroll contains offsetting lines with no ledger balance. Review it before approval.'))
+        self.env['account.move'].with_context({}, allowed_company_ids=[self.company_id.id], tt_payroll_generate=GENERATE).create({
+            'move_type': 'entry', 'journal_id': cfg.journal_id.id, 'company_id': self.company_id.id,
+            'date': self.date_end, 'ref': self.name, 'tt_payroll_run_id': self.id,
+            'line_ids': vals, 'tt_payroll_snapshot': {'company': self.company_id.id,
+                'journal': cfg.journal_id.id, 'lines': sorted(signature)},
+        })
+
+    def action_approve(self):
+        result = super().action_approve()
+        for run in self:
+            # Approval and its draft entry commit together. Finance posts the entry separately.
+            run.sudo().with_company(run.company_id)._tt_prepare_accrual()
+        return result
+
+    def action_tt_prepare_entry(self):
+        self.ensure_one()
+        self.check_access('write')
+        if not self.env.user.has_group('account.group_account_manager'):
+            raise UserError(_('An Accounting Administrator must prepare a historical or replacement entry.'))
+        self._lock_calculation()
+        if self.state != 'approved':
+            raise UserError(_('An entry can only be prepared for an approved unpaid run.'))
+        move = self._tt_latest_entry()
+        if move and not move.reversal_move_ids.filtered(lambda m: m.state == 'posted'):
+            return self.action_tt_entries()
+        self.sudo().with_company(self.company_id)._tt_prepare_accrual()
+        return self.action_tt_entries()
+
+    def action_mark_paid(self):
+        self._lock_calculation()
+        for run in self:
+            if run.tt_ledger_state not in ('settled', 'zero'):
+                raise UserError(_('Post the payroll entry and settle all employee wages in Accounting first. Bank payments require a statement match.'))
+        return super().action_mark_paid()
+
+    def _tt_account_action(self, model, records, title):
+        self.ensure_one()
+        self.check_access('read')
+        records.check_access('read')
+        return {'type': 'ir.actions.act_window', 'name': title, 'res_model': model,
+                'view_mode': 'form' if len(records) == 1 else 'list,form',
+                'res_id': records.id if len(records) == 1 else False, 'domain': [('id', 'in', records.ids)]}
+
+    def action_tt_entries(self):
+        moves = self.tt_entry_ids | self.tt_entry_ids.reversal_move_ids
+        return self._tt_account_action('account.move', moves, _('Payroll Journal Entries'))
+
+    def action_tt_payments(self):
+        lines = self.tt_entry_ids.line_ids.filtered(lambda l: l.tt_payroll_role in ('net', 'remit'))
+        return self._tt_account_action('account.payment', self._tt_counterparts(lines).move_id.origin_payment_id, _('Payroll Payments'))
+
+    def _tt_settle(self, role):
+        self.ensure_one()
+        self.check_access('read')
+        move = self._tt_latest_entry()
+        move.check_access('read')
+        if move.state != 'posted' or move.reversal_move_ids.filtered(lambda m: m.state != 'cancel'):
+            raise UserError(_('Post the payroll journal entry before registering payment.'))
+        lines = move.line_ids.filtered(lambda l: l.tt_payroll_role == role and not l.reconciled)
+        if not lines:
+            raise UserError(_('There are no outstanding amounts to pay.'))
+        return lines.action_register_payment()
+
+    def action_tt_pay_wages(self):
+        return self._tt_settle('net')
+
+    def action_tt_remit(self):
+        return self._tt_settle('remit')
