@@ -128,3 +128,60 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         move.line_ids.filtered(lambda l: l.tt_payroll_role == 'net').partner_id = self.authority
         with self.assertRaisesRegex(UserError, 'Restore'):
             move.action_post()
+
+    def test_frozen_foreign_currency_needs_historical_rate_and_retains_source_amounts(self):
+        run, employee = self.full_pay()
+        source = self.env['res.currency'].create({'name': 'XQT', 'symbol': 'Q', 'rounding': 0.01})
+        # Reproduce a real upgrade case: installing a chart changed the company's currency
+        # after the original payroll amounts had already been frozen.
+        run.flush_recordset(['currency_id'])
+        self.env.cr.execute('UPDATE spx_tt_payroll_run SET currency_id=%s WHERE id=%s', [source.id, run.id])
+        run.invalidate_recordset(['currency_id'])
+        self.env['res.currency.rate'].create({'currency_id': source.id, 'company_id': run.company_id.id,
+                                              'name': '2026-02-01', 'rate': 20})
+        with self.assertRaisesRegex(UserError, 'dated'), self.env.cr.savepoint():
+            run.action_approve()
+        self.assertFalse(run.tt_entry_ids)
+        self.env['res.currency.rate'].create({'currency_id': source.id, 'company_id': run.company_id.id,
+                                              'name': '2026-01-01', 'rate': 6.75})
+        run.action_approve()
+        move = run.tt_entry_ids
+        move.action_post()
+        wage = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
+        self.assertEqual(wage.currency_id, source)
+        self.assertAlmostEqual(wage.amount_currency, -employee.net_pay)
+        self.assertAlmostEqual(run.tt_wages_due, employee.net_pay)
+        self.assertAlmostEqual(wage.balance, source._convert(-employee.net_pay, run.company_id.currency_id,
+                                                             run.company_id, run.date_end))
+        self.assertAlmostEqual(sum(move.line_ids.mapped('balance')), 0.0)
+
+    def test_loan_credits_employee_receivable_and_is_not_a_remittance(self):
+        run, employee = self.full_pay()
+        loan = self.env.ref('spx_tt_payroll.pay_item_loan')
+        self.env['spx.tt.payroll.account.rule'].create({'pay_item_id': loan.id, 'setup_id': self.cfg.id,
+                                                       'credit_id': self.company_data['default_account_receivable'].id})
+        self.env['spx.tt.payroll.run.item'].create({'run_employee_id': employee.id, 'pay_item_id': loan.id,
+            'description': 'QA loan instalment', 'calculation_method': 'manual', 'manual_amount': 100, 'source': 'manual'})
+        employee.action_mark_reviewed()
+        run.action_approve()
+        move = run.tt_entry_ids
+        move.action_post()
+        recovered = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'recovery')
+        self.assertAlmostEqual(recovered.credit, 100)
+        self.assertEqual(recovered.partner_id, employee.employee_id.work_contact_id)
+        self.assertNotIn(recovered.id, run.action_tt_remit()['context']['active_ids'])
+
+    def test_reopened_payment_cannot_overpay_or_reverse_settled_lines(self):
+        run, employee = self.full_pay()
+        run.action_approve()
+        run.tt_entry_ids.action_post()
+        with self.assertRaisesRegex(UserError, 'exceeds'), self.env.cr.savepoint():
+            self.register(run.action_tt_pay_wages(), employee.net_pay + 5)
+        pay = self.register(run.action_tt_pay_wages())
+        with self.assertRaisesRegex(UserError, 'Undo payroll'), self.env.cr.savepoint():
+            run.tt_entry_ids._reverse_moves(cancel=True)
+        self.match_bank(pay)
+        run.action_mark_paid()
+        net = run.tt_entry_ids.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
+        net.remove_move_reconcile()
+        self.assertEqual(run.tt_ledger_state, 'review')

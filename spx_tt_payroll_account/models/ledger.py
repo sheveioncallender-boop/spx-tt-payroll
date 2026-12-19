@@ -65,6 +65,7 @@ class AccountMove(models.Model):
         for move in self.filtered('tt_payroll_run_id'):
             snap = move.sudo().tt_payroll_snapshot
             if (move.move_type != 'entry' or move.journal_id.id != snap['journal']
+                    or (snap.get('fx_date') and str(move.date) != snap['fx_date'])
                     or move.company_id.id != snap['company'] or move._tt_signature() != snap['lines']):
                 raise UserError(_('Restore the approved payroll accounts, amounts, partners and due dates before posting.'))
         # The reversal wizard can also schedule a reversal for a later date.
@@ -91,7 +92,8 @@ class AccountMoveLine(models.Model):
     _inherit = 'account.move.line'
 
     tt_payroll_role = fields.Selection([('expense', 'Expense'), ('net', 'Employee pay'),
-                                        ('remit', 'Remittance'), ('recovery', 'Employee recovery')],
+                                        ('remit', 'Remittance'), ('recovery', 'Employee recovery'),
+                                        ('rounding', 'Currency rounding')],
                                        readonly=True, copy=False)
 
 
@@ -107,6 +109,21 @@ class AccountMoveLine(models.Model):
 
 class PaymentRegister(models.TransientModel):
     _inherit = 'account.payment.register'
+
+    def _init_payments(self, to_process, edit_mode=False):
+        for batch in to_process:
+            lines = batch['to_reconcile']
+            if not lines.filtered(lambda line: line.move_id.tt_payroll_run_id):
+                continue
+            vals = batch['create_vals']
+            currency = self.env['res.currency'].browse(vals['currency_id'])
+            # Native Odoo handles conversion between payment and source currencies.
+            # For a same-currency payroll batch, decline stale partial or excess amounts.
+            if all(line.currency_id == currency for line in lines):
+                outstanding = abs(sum(lines.mapped('amount_residual_currency')))
+                if currency.compare_amounts(vals['amount'], outstanding) > 0:
+                    raise UserError(_('The payment exceeds the outstanding payroll balance. Reopen the payment wizard.'))
+        return super()._init_payments(to_process, edit_mode)
 
     def _create_payments(self):
         lines = self.line_ids.filtered(lambda line: line.move_id.tt_payroll_run_id)

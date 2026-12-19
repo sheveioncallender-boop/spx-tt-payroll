@@ -42,8 +42,8 @@ class PayrollRun(models.Model):
             remit = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit')
             run.tt_entry_count = len(run.tt_entry_ids)
             run.tt_payment_count = len(run._tt_counterparts(wages | remit).move_id.origin_payment_id)
-            run.tt_wages_due = -sum(wages.mapped('amount_residual')) if move.state == 'posted' else 0
-            run.tt_remit_due = -sum(remit.mapped('amount_residual')) if move.state == 'posted' else 0
+            run.tt_wages_due = -sum(wages.mapped('amount_residual_currency')) if move.state == 'posted' else 0
+            run.tt_remit_due = -sum(remit.mapped('amount_residual_currency')) if move.state == 'posted' else 0
             if not move:
                 state = 'legacy' if run.state == 'paid' else 'none'
                 if run.state == 'approved' and not run._tt_has_amounts():
@@ -57,7 +57,9 @@ class PayrollRun(models.Model):
             else:
                 counterparts = run._tt_counterparts(wages)
                 payments = counterparts.move_id.origin_payment_id
-                if any(not l.move_id.statement_line_id and not l.move_id.origin_payment_id for l in counterparts):
+                exchange_moves = (wages.matched_debit_ids | wages.matched_credit_ids).exchange_move_id
+                if any(not l.move_id.statement_line_id and not l.move_id.origin_payment_id
+                       and l.move_id not in exchange_moves for l in counterparts):
                     state = 'review'
                 elif any(p.state in ('draft', 'canceled', 'rejected') or not p.is_matched
                          or (p.journal_id.type == 'bank' and not p.reconciled_statement_line_ids) for p in payments):
@@ -77,8 +79,16 @@ class PayrollRun(models.Model):
         mappings = {rule.pay_item_id.id: rule for rule in cfg.rule_ids}
         amounts = defaultdict(float)
         currency = self.currency_id
-        if currency != self.company_id.currency_id:
-            raise UserError(_('The frozen payroll currency differs from the company ledger currency.'))
+        ledger_currency = self.company_id.currency_id
+        rate = 1.0
+        if currency != ledger_currency:
+            dated_rate = self.env['res.currency.rate'].search_count([
+                ('currency_id', '=', currency.id), ('name', '<=', self.date_end),
+                ('company_id', 'in', [False, self.company_id.root_id.id])], limit=1)
+            if not dated_rate:
+                raise UserError(_('Finance must enter a dated %s exchange rate on or before %s. No journal entry was created.',
+                                  currency.name, self.date_end))
+            rate = currency._get_conversion_rate(currency, ledger_currency, self.company_id, self.date_end)
         employees = self.employee_line_ids.filtered(lambda l: l.review_state not in ('on_hold', 'excluded'))
         payees = employees.filtered(lambda l: not currency.is_zero(l.net_pay)).employee_id
         if len(payees.work_contact_id) != len(payees):
@@ -104,10 +114,13 @@ class PayrollRun(models.Model):
                     partner = person if recover else rule.partner_id
                     amounts[('recovery' if recover else 'remit', rule.credit_id.id, partner.id, label)] -= item.amount
             amounts[('net', cfg.net_account_id.id, person.id, _('Net wages · %s', employee.employee_id.name))] -= employee.net_pay
+        if not currency.is_zero(sum(currency.round(value) for value in amounts.values())):
+            raise UserError(_('The approved payroll does not balance to the cent. Review the employee totals.'))
         vals, signature = [], []
         for (role, account_id, partner_id, label), amount in amounts.items():
-            balance = currency.round(amount)
-            if currency.is_zero(balance):
+            foreign = currency.round(amount)
+            balance = ledger_currency.round(foreign * rate)
+            if currency.is_zero(foreign):
                 continue
             account = self.env['account.account'].browse(account_id)
             if not account.active or (account.currency_id and account.currency_id != currency):
@@ -115,17 +128,27 @@ class PayrollRun(models.Model):
             maturity = self.payment_date if account.account_type in ('liability_payable', 'asset_receivable') else False
             vals.append(Command.create({'name': label, 'account_id': account_id, 'partner_id': partner_id,
                                         'tt_payroll_role': role, 'date_maturity': maturity,
+                                        'currency_id': currency.id, 'amount_currency': foreign,
                                         'debit': max(0.0, balance), 'credit': max(0.0, -balance)}))
-            signature.append([account_id, partner_id or 0, role, balance, currency.id, balance, str(maturity or '')])
-        if not currency.is_zero(sum(s[3] for s in signature)):
-            raise UserError(_('The approved payroll does not balance to the cent. Review the employee totals.'))
+            signature.append([account_id, partner_id or 0, role, balance, currency.id, foreign, str(maturity or '')])
+        rounding = -ledger_currency.round(sum(line[3] for line in signature))
+        if rounding:
+            rounding_account = (self.company_id.expense_currency_exchange_account_id if rounding > 0 else
+                                self.company_id.income_currency_exchange_account_id)
+            if not rounding_account:
+                raise UserError(_('Configure the currency exchange gain and loss accounts for payroll conversion rounding.'))
+            vals.append(Command.create({'name': _('Payroll currency rounding'), 'account_id': rounding_account.id,
+                                        'tt_payroll_role': 'rounding', 'currency_id': ledger_currency.id,
+                                        'amount_currency': rounding, 'debit': max(0, rounding), 'credit': max(0, -rounding)}))
+            signature.append([rounding_account.id, 0, 'rounding', rounding, ledger_currency.id, rounding, ''])
         if not vals:
             raise UserError(_('The payroll contains offsetting lines with no ledger balance. Review it before approval.'))
         self.env['account.move'].with_context({}, allowed_company_ids=[self.company_id.id], tt_payroll_generate=GENERATE).create({
             'move_type': 'entry', 'journal_id': cfg.journal_id.id, 'company_id': self.company_id.id,
             'date': self.date_end, 'ref': self.name, 'tt_payroll_run_id': self.id,
             'line_ids': vals, 'tt_payroll_snapshot': {'company': self.company_id.id,
-                'journal': cfg.journal_id.id, 'lines': sorted(signature)},
+                'journal': cfg.journal_id.id, 'fx_date': str(self.date_end) if currency != ledger_currency else False,
+                'lines': sorted(signature)},
         })
 
     def action_approve(self):
