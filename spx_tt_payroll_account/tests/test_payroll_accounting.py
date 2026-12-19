@@ -44,12 +44,15 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
 
     def match_bank(self, payment):
         bank = self.company_data['default_journal_bank']
+        clearing = payment.move_id.line_ids.filtered(lambda l: l.account_id == payment.outstanding_account_id)
+        foreign = payment.currency_id != self.env.company.currency_id
         stmt = self.env['account.bank.statement.line'].create({
             'journal_id': bank.id, 'date': '2026-01-31', 'payment_ref': 'QA transfer',
-            'amount': -payment.amount, 'partner_id': payment.partner_id.id,
+            'amount': sum(clearing.mapped('balance')), 'partner_id': payment.partner_id.id,
+            'foreign_currency_id': payment.currency_id.id if foreign else False,
+            'amount_currency': sum(clearing.mapped('amount_currency')) if foreign else 0,
             'counterpart_account_id': payment.outstanding_account_id.id})
         bank_line = stmt.move_id.line_ids.filtered(lambda l: l.account_id == payment.outstanding_account_id)
-        clearing = payment.move_id.line_ids.filtered(lambda l: l.account_id == payment.outstanding_account_id)
         (bank_line | clearing).reconcile()
         self.env.invalidate_all()
         return stmt
@@ -131,7 +134,12 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
 
     def test_frozen_foreign_currency_needs_historical_rate_and_retains_source_amounts(self):
         run, employee = self.full_pay()
-        source = self.env['res.currency'].create({'name': 'XQT', 'symbol': 'Q', 'rounding': 0.01})
+        source = self.env.ref('base.TTD')
+        source.active = True
+        self.assertNotEqual(source, run.company_id.currency_id)
+        # Isolate the rate table from demo data inside this rolled-back test transaction.
+        self.env['res.currency.rate'].sudo().search([('currency_id', '=', source.id),
+            ('company_id', 'in', [False, run.company_id.root_id.id])]).unlink()
         # Reproduce a real upgrade case: installing a chart changed the company's currency
         # after the original payroll amounts had already been frozen.
         run.flush_recordset(['currency_id'])
@@ -154,6 +162,12 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         self.assertAlmostEqual(wage.balance, source._convert(-employee.net_pay, run.company_id.currency_id,
                                                              run.company_id, run.date_end))
         self.assertAlmostEqual(sum(move.line_ids.mapped('balance')), 0.0)
+        payment = self.register(run.action_tt_pay_wages())
+        self.match_bank(payment)
+        self.assertEqual(run.tt_ledger_state, 'settled')
+        run.action_mark_paid()
+        self.assertEqual(run.state, 'paid')
+        self.assertGreater(run.tt_remit_due, 0)
 
     def test_loan_credits_employee_receivable_and_is_not_a_remittance(self):
         run, employee = self.full_pay()
