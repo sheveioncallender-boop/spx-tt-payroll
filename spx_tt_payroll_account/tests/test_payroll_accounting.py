@@ -185,3 +185,6 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         net = run.tt_entry_ids.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
         net.remove_move_reconcile()
         self.assertEqual(run.tt_ledger_state, 'review')
+        self.assertEqual(run.action_tt_payments()['res_id'], pay.id)
+        with self.assertRaisesRegex(UserError, 'existing payment'):
+            run.action_tt_pay_wages()

@@ -32,7 +32,9 @@ class PayrollRun(models.Model):
         return lines.matched_debit_ids.debit_move_id | lines.matched_credit_ids.credit_move_id
 
     @api.depends('state', 'tt_entry_ids.state', 'tt_entry_ids.reversal_move_ids.state',
-                 'tt_entry_ids.line_ids.amount_residual', 'tt_entry_ids.line_ids.tt_payroll_role',
+                 'tt_entry_ids.line_ids.tt_registered_payment_ids.state',
+                 'tt_entry_ids.line_ids.tt_registered_payment_ids.is_reconciled',
+                 'tt_entry_ids.line_ids.amount_residual_currency', 'tt_entry_ids.line_ids.amount_residual', 'tt_entry_ids.line_ids.tt_payroll_role',
                  'tt_entry_ids.line_ids.matched_debit_ids.debit_move_id.move_id.origin_payment_id.is_matched',
                  'tt_entry_ids.line_ids.matched_debit_ids.debit_move_id.move_id.origin_payment_id.reconciled_statement_line_ids')
     def _compute_accounting(self):
@@ -41,7 +43,7 @@ class PayrollRun(models.Model):
             wages = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
             remit = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit')
             run.tt_entry_count = len(run.tt_entry_ids)
-            run.tt_payment_count = len(run._tt_counterparts(wages | remit).move_id.origin_payment_id)
+            run.tt_payment_count = len(run._tt_counterparts(wages | remit).move_id.origin_payment_id | (wages | remit).tt_registered_payment_ids)
             run.tt_wages_due = -sum(wages.mapped('amount_residual_currency')) if move.state == 'posted' else 0
             run.tt_remit_due = -sum(remit.mapped('amount_residual_currency')) if move.state == 'posted' else 0
             if not move:
@@ -53,7 +55,7 @@ class PayrollRun(models.Model):
             elif move.state == 'draft':
                 state = 'draft'
             elif any(not l.reconciled for l in wages):
-                state = 'review' if run.state == 'paid' else 'posted'
+                state = 'review' if run.state == 'paid' or wages._tt_has_unapplied_payment() else 'posted'
             else:
                 counterparts = run._tt_counterparts(wages)
                 payments = counterparts.move_id.origin_payment_id
@@ -199,7 +201,7 @@ class PayrollRun(models.Model):
 
     def action_tt_payments(self):
         lines = self.tt_entry_ids.line_ids.filtered(lambda l: l.tt_payroll_role in ('net', 'remit'))
-        return self._tt_account_action('account.payment', self._tt_counterparts(lines).move_id.origin_payment_id, _('Payroll Payments'))
+        return self._tt_account_action('account.payment', self._tt_counterparts(lines).move_id.origin_payment_id | lines.tt_registered_payment_ids, _('Payroll Payments'))
 
     def _tt_settle(self, role):
         self.ensure_one()
@@ -211,6 +213,8 @@ class PayrollRun(models.Model):
         lines = move.line_ids.filtered(lambda l: l.tt_payroll_role == role and not l.reconciled)
         if not lines:
             raise UserError(_('There are no outstanding amounts to pay.'))
+        if lines._tt_has_unapplied_payment():
+            raise UserError(_('Open Payments and match or cancel the existing payment before creating another.'))
         return lines.action_register_payment()
 
     def action_tt_pay_wages(self):

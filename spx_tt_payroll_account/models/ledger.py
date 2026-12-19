@@ -1,4 +1,4 @@
-from odoo import api, fields, models, _
+from odoo import api, fields, models, _, Command
 from odoo.exceptions import UserError
 
 # Only the approved payroll workflow can bind an entry to a run.
@@ -88,16 +88,46 @@ class AccountMove(models.Model):
         return super()._post(soft)
 
 
+class AccountPayment(models.Model):
+    _inherit = 'account.payment'
+
+    tt_source_line_ids = fields.Many2many('account.move.line', 'spx_tt_payment_source_line_rel',
+                                          'payment_id', 'line_id', copy=False, readonly=True, check_company=True)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if any(v.get('tt_source_line_ids') for v in vals_list) or self.env.context.get('default_tt_source_line_ids'):
+            raise UserError(_('Payroll records the payment source when Finance registers payment.'))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if 'tt_source_line_ids' in vals and self.env.context.get('tt_payroll_generate') is not GENERATE:
+            raise UserError(_('The source of a registered payroll payment is permanent.'))
+        return super().write(vals)
+
+
 class AccountMoveLine(models.Model):
     _inherit = 'account.move.line'
+
+    tt_registered_payment_ids = fields.Many2many('account.payment', 'spx_tt_payment_source_line_rel',
+                                                 'line_id', 'payment_id', readonly=True, copy=False)
 
     tt_payroll_role = fields.Selection([('expense', 'Expense'), ('net', 'Employee pay'),
                                         ('remit', 'Remittance'), ('recovery', 'Employee recovery'),
                                         ('rounding', 'Currency rounding')],
                                        readonly=True, copy=False)
 
+    def _tt_has_unapplied_payment(self):
+        # An unreconciled transfer may already have left the bank. Keep its link
+        # until Finance matches it again or explicitly cancels the payment.
+        for payment in self.tt_registered_payment_ids.filtered(lambda p: p.state not in ('canceled', 'rejected')):
+            if payment.state == 'draft' or any(not l.reconciled for l in payment._seek_for_lines()[1]):
+                return True
+        return False
 
     def write(self, vals):
+        if 'tt_registered_payment_ids' in vals:
+            raise UserError(_('Manage payroll payments through the payment wizard.'))
         protected = {'account_id', 'partner_id', 'move_id', 'balance', 'debit', 'credit',
                      'amount_currency', 'currency_id', 'date_maturity', 'tt_payroll_role'}
         if protected.intersection(vals) and any(
@@ -123,7 +153,13 @@ class PaymentRegister(models.TransientModel):
                 outstanding = abs(sum(lines.mapped('amount_residual_currency')))
                 if currency.compare_amounts(vals['amount'], outstanding) > 0:
                     raise UserError(_('The payment exceeds the outstanding payroll balance. Reopen the payment wizard.'))
-        return super()._init_payments(to_process, edit_mode)
+        result = super()._init_payments(to_process, edit_mode)
+        for batch in to_process:
+            source = batch['to_reconcile'].filtered(lambda line: line.move_id.tt_payroll_run_id)
+            if source:
+                batch['payment'].with_context(tt_payroll_generate=GENERATE).write({
+                    'tt_source_line_ids': [Command.set(source.ids)]})
+        return result
 
     def _create_payments(self):
         lines = self.line_ids.filtered(lambda line: line.move_id.tt_payroll_run_id)
@@ -135,6 +171,8 @@ class PaymentRegister(models.TransientModel):
             if any(line.reconciled or line.move_id.state != 'posted' or line.tt_payroll_role not in ('net', 'remit')
                    or line.move_id.reversal_move_ids.filtered(lambda m: m.state != 'cancel') for line in lines):
                 raise UserError(_('Reopen the payment from the run to use the current unpaid payroll lines.'))
+            if lines._tt_has_unapplied_payment():
+                raise UserError(_('Match or cancel the existing payroll payment before registering another.'))
             if self.payment_difference_handling == 'reconcile' and not self.currency_id.is_zero(self.payment_difference):
                 raise UserError(_('Keep the remaining payroll balance open when making a partial payment.'))
         payments = super()._create_payments()
