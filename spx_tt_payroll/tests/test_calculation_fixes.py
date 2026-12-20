@@ -579,6 +579,10 @@ class TestCalculationFixes(TransactionCase):
             wizard.action_apply()
             self.assertEqual(line.review_state, decision)
             self.assertEqual(line.hold_reason, wizard.reason)
-            self.assertTrue(run.change_ids.filtered(lambda row: row.details.get("hold_reason") == wizard.reason))
+            self.assertTrue(run.change_ids.filtered(lambda row:
+                row.employee_name == line.employee_id.name
+                and (row.details or {}).get("review_state") == decision
+                and row.details["hold_reason"] == wizard.reason
+                and row.changed_by == self.env.user))
         line.action_include()
         self.assertFalse(line.hold_reason)
