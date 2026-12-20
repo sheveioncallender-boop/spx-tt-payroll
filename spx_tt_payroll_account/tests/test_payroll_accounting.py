@@ -374,6 +374,7 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         base, regular = self.full_pay()
         base.action_approve()
         retained = self._bonus(base, 100).employee_line_ids
+        retained_second = self._bonus(base, 60).employee_line_ids
         source, payment = self._pay_bonus(base)
         original = source.employee_line_ids
         snapshot = original.locked_summary
@@ -404,3 +405,17 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
             'date_from': base.payment_date, 'date_to': receipt.date,
             'run_ids': [Command.set((base | source | correction).ids)]})
         self.assertAlmostEqual(report._report_data()['totals']['net'], regular.net_pay + retained.net_pay)
+
+        second = self.env['account.bank.statement.line'].create({
+            'journal_id': payment.journal_id.id, 'date': '2026-02-01', 'partner_id': payment.partner_id.id,
+            'payment_ref': 'Second return ' + source.name, 'amount': source.currency_id.round(retained.net_pay - retained_second.net_pay)})
+        wizard.write({'receipt_id': second.id, 'gross_return': 101})
+        with self.assertRaisesRegex(UserError, 'remaining'), self.env.cr.savepoint():
+            wizard.action_record()
+        wizard.gross_return = 40
+        second_run = self.env[source._name].browse(wizard.action_record()['res_id'])
+        self.assertEqual(second_run.payment_date, second.date)
+        self.assertEqual(len(source.tt_refund_ids), 2)
+        self.assertAlmostEqual(second_run.employee_line_ids.locked_summary['ytd']['net'], regular.net_pay + retained_second.net_pay)
+        for field in ('gross_pay', 'net_pay', 'paye_amount', 'employee_nis_amount', 'employer_nis_amount'):
+            self.assertAlmostEqual(original[field] + result[field] + second_run.employee_line_ids[field], retained_second[field])
