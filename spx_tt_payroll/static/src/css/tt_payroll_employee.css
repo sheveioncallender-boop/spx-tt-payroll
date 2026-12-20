@@ -41,3 +41,9 @@
 .o_tt_payroll_net_card .o_tt_payroll_summary_value { color: var(--primary); }
 .o_tt_payroll_attention_button { display: inline-flex; padding-inline: 0; }
 .o_tt_payroll_attention_wizard .o_list_table td { vertical-align: middle; }
+
+.o_tt_payroll_run_form .o_list_table td.o_tt_run_employee_name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+}

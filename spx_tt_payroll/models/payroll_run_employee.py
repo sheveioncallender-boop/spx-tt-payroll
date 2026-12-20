@@ -2108,7 +2108,7 @@ class TTPayrollRunEmployee(models.Model):
                  "attendance_confirmed", "incomplete_attendance_count", "pending_overtime_hours",
                  "pending_time_off_count", "time_off_attendance_overlap_hours", "missing_hours",
                  "attendance_adjustment_hours", "hours_adjustment_ids", "attendance_review_note",
-                 "paid_leave_hours", "unpaid_leave_hours")
+                 "paid_leave_hours", "unpaid_leave_hours", "overtime_hours")
     def _compute_attendance_row(self):
         for line in self:
             can_confirm = False
@@ -2129,7 +2129,10 @@ class TTPayrollRunEmployee(models.Model):
             elif line.attendance_confirmed:
                 message = _("Confirmed")
             elif line._attendance_review_needs_note():
-                message = _("Explain missing hours") if line.missing_hours else _("Explain hours adjustment")
+                if line.missing_hours:
+                    message = _("Add a note for %s missing hours") % formatLang(self.env, line.missing_hours, digits=2)
+                else:
+                    message = _("Explain hours adjustment")
             else:
                 can_confirm = True
                 if line.attendance_adjustment_hours:
@@ -2138,6 +2141,10 @@ class TTPayrollRunEmployee(models.Model):
                     message = _("Includes %s h paid leave") % formatLang(self.env, line.paid_leave_hours, digits=2)
                 elif line.unpaid_leave_hours:
                     message = _("Includes %s h unpaid leave") % formatLang(self.env, line.unpaid_leave_hours, digits=2)
+                elif line.overtime_hours:
+                    message = _("Review approved overtime")
+                elif line.missing_hours:
+                    message = _("Confirm hours with note")
                 else:
                     message = _("Clocked hours await review")
             line.attendance_row_message = message

@@ -44,7 +44,7 @@ class TestCalculationFixes(TransactionCase):
     def test_monthly_row_confirmation_and_paid_workflow(self):
         run, line = self.new_run()
         self.assertFalse(line.attendance_row_can_confirm)
-        self.assertEqual(line.attendance_row_message, "Explain missing hours")
+        self.assertEqual(line.attendance_row_message, "Add a note for 160.00 missing hours")
         self.env["spx.tt.payroll.hours.adjustment.wizard"].create({
             "run_employee_id": line.id, "adjustment_hours": line.scheduled_hours,
             "reason": "Monthly test reconciliation",

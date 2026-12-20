@@ -167,14 +167,15 @@
                             <field name="employee_line_ids" invisible="state == 'draft' and not is_off_cycle and not employee_count" readonly="state in ['approved', 'paid', 'cancelled']">
                                 <list editable="bottom" delete="false">
                                     <field name="id" column_invisible="True"/>
-                                    <field name="employee_id" readonly="id"/>
+                                    <field name="employee_id" readonly="id" width="170px" class="o_tt_run_employee_name"/>
                                     <field name="employee_number" optional="hide" readonly="1"/>
                                     <field name="department_id" optional="hide" readonly="1"/>
                                     <field name="pay_basis" optional="hide" readonly="1"/>
                                     <field name="pay_frequency_id" optional="hide" readonly="1"/>
                                     <field name="scheduled_hours" column_invisible="parent.is_off_cycle" string="Expected Hours" optional="show" readonly="1"/>
                                     <field name="actual_worked_hours" column_invisible="parent.is_off_cycle" string="Clocked Hours" optional="show" readonly="1"/>
-                                    <field name="payable_hours" column_invisible="parent.is_off_cycle" string="Payable Hours" optional="show" readonly="1"/>
+                                    <field name="payable_hours" column_invisible="parent.is_off_cycle" string="Regular Payable Hours" optional="show" readonly="1"/>
+                                    <field name="overtime_hours" column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'" string="Approved Overtime" readonly="1"/>
                                     <field name="attendance_adjustment_hours" column_invisible="parent.is_off_cycle" string="Approved Hours Adjustment" optional="hide" readonly="1"/>
                                     <field name="attendance_review_note" string="Attendance Note" placeholder="Reason for a short or adjusted period"
                                            column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'" optional="show"/>
@@ -182,9 +183,9 @@
                                     <field name="attendance_row_message" column_invisible="parent.is_off_cycle"
                                            class="text-wrap" readonly="1"/>
                                     <field name="currency_id" column_invisible="True"/>
-                                    <field name="gross_pay" widget="monetary" sum="Gross"/>
-                                    <field name="total_deductions" string="Deductions" widget="monetary" sum="Deductions"/>
-                                    <field name="net_pay" widget="monetary" sum="Net"/>
+                                    <field name="gross_pay" widget="monetary" sum="Gross" column_invisible="parent.state == 'attendance_review' and not parent.is_off_cycle"/>
+                                    <field name="total_deductions" string="Deductions" widget="monetary" sum="Deductions" column_invisible="parent.state == 'attendance_review' and not parent.is_off_cycle"/>
+                                    <field name="net_pay" widget="monetary" sum="Net" column_invisible="parent.state == 'attendance_review' and not parent.is_off_cycle"/>
                                     <field name="issue_count" string="Issues" optional="hide"/>
                                     <field name="display_status" string="Review Status" widget="badge"
                                            decoration-danger="display_status == 'needs_attention'"
