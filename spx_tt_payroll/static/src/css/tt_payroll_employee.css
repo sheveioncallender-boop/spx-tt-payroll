@@ -42,7 +42,9 @@
 .o_tt_payroll_attention_button { display: inline-flex; padding-inline: 0; }
 .o_tt_payroll_attention_wizard .o_list_table td { vertical-align: middle; }
 
-.o_tt_payroll_run_form .o_list_table td.o_tt_run_employee_name {
+.o_tt_payroll_run_form [name="employee_line_ids"] .o_list_table th .text-truncate,
+.o_tt_payroll_run_form [name="employee_line_ids"] .o_list_table .o_data_row > td.o_tt_run_employee_name,
+.o_tt_payroll_run_form [name="employee_line_ids"] td[name="display_status"] .badge {
     white-space: normal;
     overflow-wrap: anywhere;
     text-overflow: clip;
