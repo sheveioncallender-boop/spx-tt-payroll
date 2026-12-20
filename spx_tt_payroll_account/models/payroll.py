@@ -126,7 +126,7 @@ class PayrollRun(models.Model):
             run.tt_entry_count = len(run.tt_entry_ids)
             run.tt_payment_count = len(run._tt_counterparts(wages | remit).move_id.origin_payment_id | (wages | remit).tt_registered_payment_ids)
             run.tt_wages_due = -sum(wages.mapped('amount_residual_currency')) if move.state == 'posted' else 0
-            run.tt_remit_due = -sum(remit.mapped('amount_residual_currency')) if move.state == 'posted' else 0
+            run.tt_remit_due = -sum(min(0, value) for value in remit.mapped('amount_residual_currency')) if move.state == 'posted' else 0
             if not move:
                 state = 'legacy' if run.state == 'paid' else 'none'
                 if run.state == 'approved' and not run._tt_has_amounts():
@@ -297,7 +297,7 @@ class PayrollRun(models.Model):
         move.check_access('read')
         if move.state != 'posted' or move.reversal_move_ids.filtered(lambda m: m.state != 'cancel'):
             raise UserError(_('Post the payroll journal entry before registering payment.'))
-        lines = move.line_ids.filtered(lambda l: l.tt_payroll_role == role and not l.reconciled)
+        lines = move.line_ids.filtered(lambda l: l.tt_payroll_role == role and not l.reconciled and (role != 'remit' or l.credit))
         if not lines:
             raise UserError(_('There are no outstanding amounts to pay.'))
         if lines._tt_has_unapplied_payment():

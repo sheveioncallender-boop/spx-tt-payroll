@@ -173,6 +173,13 @@ class PaymentRegister(models.TransientModel):
             if any(line.reconciled or line.move_id.state != 'posted' or line.tt_payroll_role not in ('net', 'remit')
                    or line.move_id.reversal_move_ids.filtered(lambda m: m.state != 'cancel') for line in lines):
                 raise UserError(_('Reopen the payment from the run to use the current unpaid payroll lines.'))
+            statutory = lines.filtered(lambda line: line.tt_payroll_role == 'remit')
+            if any(line.debit for line in statutory):
+                raise UserError(_('Apply employer credits to the next remittance from Payroll.'))
+            for run in statutory.move_id.tt_payroll_run_id:
+                dues = statutory.filtered(lambda line: line.move_id.tt_payroll_run_id == run)
+                if next(run._tt_available_credit_pairs(dues), None):
+                    raise UserError(_('Reopen Register Remittance from Payroll to apply the available employer credit.'))
             if lines._tt_has_unapplied_payment():
                 raise UserError(_('Match or cancel the existing payroll payment before registering another.'))
             if self.payment_difference_handling == 'reconcile' and not self.currency_id.is_zero(self.payment_difference):

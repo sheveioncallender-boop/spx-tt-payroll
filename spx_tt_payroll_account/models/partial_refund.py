@@ -28,6 +28,11 @@ class PayrollRefundWizard(models.TransientModel):
     authority_ids = fields.Many2many('res.partner', compute='_compute_authorities')
     authority_receipt_ids = fields.Many2many('account.bank.statement.line', string='Authority bank repayments')
 
+    settlement = fields.Selection([('bank', 'Repaid to company bank'), ('credit', 'Credit issued to employer'),
+                                   ('employee', 'Refund issued to employee'), ('pending', 'Awaiting authority decision')],
+                                  required=True, default='bank', string='Authority decision')
+    credit_input_ids = fields.One2many('spx.tt.payroll.credit.input', 'wizard_id', string='Employer credit notices')
+
     @api.depends('run_id')
     def _compute_authorities(self):
         for wizard in self:
@@ -35,7 +40,11 @@ class PayrollRefundWizard(models.TransientModel):
 
     def action_record(self):
         self.ensure_one()
-        return self.run_id._record_partial_refund(self.receipt_id, self.gross_return, self.authority_receipt_ids)
+        if self.settlement in ('pending', 'employee'):
+            raise UserError(_('Only a repayment to the company or a credit issued to this employer can settle its remittance. A pending claim or personal refund creates no employer credit.'))
+        credit = self.settlement == 'credit'
+        return self.run_id._record_partial_refund(self.receipt_id, self.gross_return,
+            None if credit else self.authority_receipt_ids, self.credit_input_ids if credit else None)
 
 
 class PartialPayrollRefund(models.Model):
@@ -79,7 +88,7 @@ class PartialPayrollRefund(models.Model):
             runs -= self.tt_refund_of_id | self.tt_refund_of_id.tt_refund_ids
         return runs
 
-    def _record_partial_refund(self, receipt, amount, authority_receipts=None):
+    def _record_partial_refund(self, receipt, amount, authority_receipts=None, notices=None):
         self._check_refund_access()
         if authority_receipts is None:
             authority_receipts = self.env['account.bank.statement.line']
@@ -155,7 +164,7 @@ class PartialPayrollRefund(models.Model):
                 raise UserError(_('The refund accounts differ from the original posting. Review the payroll mappings.'))
             if entry.tt_payroll_role == 'remit':
                 sources[entry] = booked
-        returns = self._authority_return_matches(sources, authority_receipts, receipt)
+        returns = self._authority_return_matches(sources, authority_receipts, receipt, notices)
         adjustment.action_post()
         debit = adjustment.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
         if suspense:
@@ -175,7 +184,17 @@ class PartialPayrollRefund(models.Model):
                     credit.write({'account_id': account.id, 'partner_id': partner.id, 'date_maturity': statement.date})
                 entries |= credit
             entries.reconcile()
-        if any(not entry.reconciled for entry in sources) or any(not s.is_reconciled for s in authority_receipts):
+        if notices is not None:
+            for notice in notices:
+                lines = adjustment.line_ids.filtered(lambda line: line.tt_payroll_role == 'remit'
+                    and line.partner_id == notice.partner_id and not line.reconciled)
+                if currency.compare_amounts(sum(lines.mapped('amount_residual_currency')), notice.amount):
+                    raise UserError(_('The credit must equal the outstanding refund journal items.'))
+                self.env['spx.tt.payroll.authority.credit'].sudo().create({
+                    'correction_id': correction.id, 'partner_id': notice.partner_id.id,
+                    'reference': notice.reference.strip().upper(), 'notice_date': notice.notice_date,
+                    'amount': notice.amount, 'line_ids': [Command.set(lines.ids)]})
+        elif any(not entry.reconciled for entry in sources) or any(not s.is_reconciled for s in authority_receipts):
             raise UserError(_('The statutory refund and its bank repayments must reconcile in full.'))
         if not debit.reconciled or not receipt.is_reconciled:
             raise UserError(_('The refund journal and bank return must reconcile in full.'))
@@ -188,7 +207,7 @@ class PartialPayrollRefund(models.Model):
         self._record_change(_('Employee bank refund matched'), evidence)
         return self._tt_account_action(self._name, correction, _('Payroll Refund'))
 
-    def _authority_return_matches(self, sources, receipts, employee_receipt):
+    def _authority_return_matches(self, sources, receipts, employee_receipt, notices=None):
         """Match only cash actually returned to the company. Keep original outgoing matches intact."""
         currency = self.currency_id
         required = defaultdict(float)
@@ -225,6 +244,18 @@ class PartialPayrollRefund(models.Model):
                                   name=debit.partner_id.display_name))
             required[key] += needed
 
+        if notices is not None:
+            expected = defaultdict(float)
+            for (partner, account), amount in required.items():
+                expected[partner] += amount
+            if not expected or len(notices) != len(expected) or set(notices.partner_id) != set(expected):
+                raise UserError(_('Enter one employer credit notice for each authority with a settled overpayment.'))
+            for notice in notices:
+                if (not (notice.reference or '').strip() or not notice.notice_date
+                        or any(notice.notice_date < date for key, date in paid_on.items() if key[0] == notice.partner_id)
+                        or currency.compare_amounts(notice.amount, expected[notice.partner_id])):
+                    raise UserError(_('Verify the credit reference, date and authorized amount for %s.', notice.partner_id.display_name))
+            return {}
         grouped = defaultdict(list)
         for statement in receipts:
             partner = statement.partner_id

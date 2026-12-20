@@ -485,3 +485,90 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         self.assertEqual(correction.tt_entry_ids.state, 'posted')
         self.assertFalse(any((correction.tt_wages_due, correction.tt_wages_bank,
                               correction.tt_remit_due, correction.tt_remit_bank)))
+
+    def test_authorized_statutory_credit_survives_partial_use_and_retry(self):
+        self.env.ref('base.TTD').active = True
+        self.env.company.currency_id = self.env.ref('base.TTD')
+        insurance = self.env['res.partner'].create({'name': 'QA Insurance'})
+        self.cfg.rule_ids.filtered(lambda r: r.pay_item_id.statutory_code in
+                                   ('employee_nis', 'employer_nis')).partner_id = insurance
+        base, regular = self.full_pay()
+        base.action_approve()
+        source, wage = self._pay_bonus(base)
+        original = source.employee_line_ids
+        frozen = original.locked_summary
+        for payment in self.register(source.action_tt_remit()):
+            self.match_bank(payment)
+        booked = source.tt_entry_ids.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit')
+        original_matches = booked.matched_debit_ids
+        receipt = self.env['account.bank.statement.line'].create({
+            'journal_id': wage.journal_id.id, 'date': source.payment_date, 'partner_id': wage.partner_id.id,
+            'payment_ref': 'QA Employee return '+source.name, 'amount': source.net_pay})
+        wiz = self.env['spx.tt.payroll.refund.wizard'].create({
+            'run_id': source.id, 'receipt_id': receipt.id, 'gross_return': original.gross_pay})
+        for decision in ('pending', 'employee'):
+            wiz.settlement = decision
+            with self.assertRaisesRegex(UserError, 'no employer credit'), self.env.cr.savepoint():
+                wiz.action_record()
+            self.assertFalse(source.tt_refund_ids)
+        wiz.settlement = 'credit'
+        paye = original.paye_amount
+        nis = original.employee_nis_amount + original.employer_nis_amount
+        wiz.credit_input_ids = [
+            Command.create({'partner_id': partner.id, 'reference': ref, 'notice_date': source.payment_date, 'amount': amount})
+            for partner, ref, amount in [(self.authority, 'QA-TAX', paye), (insurance, 'QA-INS', nis)]]
+        tax = wiz.credit_input_ids.filtered(lambda n: n.partner_id == self.authority)
+        tax.amount = paye + 0.01
+        with self.assertRaisesRegex(UserError, 'authorized amount'), self.env.cr.savepoint():
+            wiz.action_record()
+        tax.amount = paye
+        refund = self.env[source._name].browse(wiz.action_record()['res_id'])
+        self.assertEqual(wiz.action_record()['res_id'], refund.id)
+        self.assertFalse(refund.tt_authority_return_ids)
+        self.assertEqual(len(refund.tt_credit_ids), 2)
+        self.assertAlmostEqual(sum(refund.tt_credit_ids.mapped('remaining')), paye + nis)
+        self.assertTrue(receipt.is_reconciled)
+        self.assertFalse(refund.tt_remit_due)
+        self.assertEqual(original_matches, booked.matched_debit_ids)
+        self.assertEqual(frozen, original.locked_summary)
+        self.assertEqual(refund.employee_line_ids.locked_summary['ytd']['net'], regular.locked_summary['ytd']['net'])
+        self.assertFalse(list(base._tt_available_credit_pairs(booked)))
+        with self.assertRaisesRegex(UserError, 'no outstanding'):
+            refund.action_tt_remit()
+
+        for month, end, salary in [('02', '28', 9500), ('03', '31', 30000)]:
+            self.employee.tt_monthly_salary = salary
+            run = self.env[source._name].with_context(skip_tt_payroll_auto_load=True).create({
+                'company_id': self.env.company.id, 'pay_frequency_id': self.monthly.id,
+                'date_start': f'2026-{month}-01', 'date_end': f'2026-{month}-{end}',
+                'payment_date': f'2026-{month}-{end}'})
+            line = self.env[original._name].create({'run_id': run.id, 'employee_id': self.employee.id})
+            self.env['spx.tt.payroll.hours.adjustment.wizard'].create({
+                'run_employee_id': line.id, 'adjustment_hours': line.scheduled_hours,
+                'reason': 'QA credit test'}).action_apply_adjustment()
+            line.action_confirm_attendance()
+            run.action_calculate()
+            line.action_mark_reviewed()
+            run.action_approve()
+            run.tt_entry_ids.action_post()
+            full = run.tt_remit_due
+            slip = line.locked_summary
+            starting_credit = sum(refund.tt_credit_ids.mapped('remaining'))
+            entries = self.env['account.move'].search_count([])
+            statements = self.env['account.bank.statement.line'].search_count([])
+            run.action_tt_remit()
+            remainder = sum(refund.tt_credit_ids.mapped('remaining'))
+            applied = starting_credit - remainder
+            self.assertGreater(applied, 0)
+            if month == '02':
+                self.assertGreater(remainder, 0)
+            self.assertAlmostEqual(run.tt_remit_due, full - applied)
+            self.assertEqual(self.env['account.move'].search_count([]), entries)
+            self.assertEqual(self.env['account.bank.statement.line'].search_count([]), statements)
+            self.assertEqual(line.locked_summary, slip)
+            self.assertIn(run, refund.tt_credit_ids.applied_run_ids)
+            run.action_tt_remit()
+            self.assertAlmostEqual(sum(refund.tt_credit_ids.mapped('remaining')), remainder)
+            self.assertAlmostEqual(run.tt_remit_due, full - applied)
+        self.assertAlmostEqual(sum(refund.tt_credit_ids.mapped('remaining')), 0)
+        self.assertEqual(booked.matched_debit_ids, original_matches)

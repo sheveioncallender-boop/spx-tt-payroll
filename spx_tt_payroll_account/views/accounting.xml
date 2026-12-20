@@ -1,4 +1,9 @@
 <odoo>
+    <record id="authority_credit_company_rule" model="ir.rule">
+        <field name="name">Employer credits by company</field>
+        <field name="model_id" ref="model_spx_tt_payroll_authority_credit"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
     <record id="setup_list" model="ir.ui.view">
         <field name="name">Payroll Accounting Setups</field><field name="model">spx.tt.payroll.account.setup</field>
         <field name="arch" type="xml"><list><field name="company_id"/><field name="journal_id"/><field name="wage_account_id"/><field name="net_account_id"/></list></field>
@@ -44,8 +49,14 @@
                 <field name="gross_return"/></group>
             <field name="authority_ids" invisible="1"/>
             <group invisible="not authority_ids" string="Paid remittances">
-                <p colspan="2">Select the money each authority returned to the company for this payroll. The original payments stay matched. A pending claim or a credit issued to the employee requires separate review.</p>
-                <field name="authority_receipt_ids" widget="many2many_tags"
+                <field name="settlement"/>
+                <p colspan="2" invisible="settlement != 'credit'">Enter the notice each authority issued to this employer. Register Remittance applies available credit to the matching payroll item in a later period.</p>
+                <p colspan="2" invisible="settlement not in ('pending', 'employee')">There is no employer credit to apply. Keep the original payments matched pending a decision that changes the employer’s liability.</p>
+                <field name="credit_input_ids" invisible="settlement != 'credit'" nolabel="1" colspan="2"><list editable="bottom">
+                    <field name="partner_id" domain="[('id','in',parent.authority_ids)]" options="{'no_create': True}"/>
+                    <field name="reference"/><field name="notice_date"/><field name="currency_id" column_invisible="True"/><field name="amount"/>
+                </list></field>
+                <field name="authority_receipt_ids" invisible="settlement != 'bank'" widget="many2many_tags"
                     domain="[('company_id','=',company_id),('amount','&gt;',0),('partner_id','in',authority_ids),('payment_ref','ilike',reference)]" options="{'no_create': True}"/>
             </group>
             <footer><button name="action_record" string="Post and Match Refund" type="object" class="btn-primary"/>
@@ -99,6 +110,11 @@
                     <p invisible="tt_ledger_state != 'registered'">Match the wage payment to its bank transaction in Accounting.</p>
                     <p invisible="tt_ledger_state != 'review'">Review the wage matches and payment status in Accounting before closing this run.</p>
                     <field name="tt_refund_receipt_id" invisible="not tt_refund_receipt_id"/>
+                    <group invisible="not tt_credit_ids" string="Employer remittance credits">
+                        <field name="tt_credit_ids" nolabel="1" readonly="1"><list create="0" delete="0">
+                            <field name="partner_id"/><field name="reference"/><field name="notice_date"/><field name="currency_id" column_invisible="True"/><field name="amount"/><field name="remaining"/><field name="applied_run_ids" widget="many2many_tags"/>
+                        </list></field>
+                    </group>
                     <group string="Authority bank repayments" invisible="not tt_authority_return_ids">
                         <field name="tt_authority_return_ids" nolabel="1" readonly="1"><list create="0" delete="0">
                             <field name="date"/><field name="partner_id"/><field name="payment_ref"/><field name="amount"/>

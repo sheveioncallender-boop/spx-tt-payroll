@@ -2,3 +2,6 @@ id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 setup_manager,Payroll accounting setup,model_spx_tt_payroll_account_setup,account.group_account_manager,1,1,1,1
 mapping_manager,Payroll account mappings,model_spx_tt_payroll_account_rule,account.group_account_manager,1,1,1,1
 refund_wizard_manager,Payroll refund,model_spx_tt_payroll_refund_wizard,spx_tt_payroll.group_tt_payroll_manager,1,1,1,1
+credit_input_manager,Enter employer credit notices,model_spx_tt_payroll_credit_input,spx_tt_payroll.group_tt_payroll_manager,1,1,1,1
+authority_credit_account,Read employer credit notices,model_spx_tt_payroll_authority_credit,account.group_account_user,1,0,0,0
+authority_credit_payroll,Read payroll credit notices,model_spx_tt_payroll_authority_credit,spx_tt_payroll.group_tt_payroll_user,1,0,0,0
