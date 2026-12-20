@@ -371,6 +371,8 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         self.assertEqual(original.locked_summary, snapshot)
 
     def test_partial_taxed_refund_recalculates_retained_bonus_and_matches_bank(self):
+        self.env.ref('base.TTD').active = True
+        self.env.company.currency_id = self.env.ref('base.TTD')
         base, regular = self.full_pay()
         base.action_approve()
         retained = self._bonus(base, 100).employee_line_ids

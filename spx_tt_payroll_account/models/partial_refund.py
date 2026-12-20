@@ -20,6 +20,10 @@ class PayrollRefundWizard(models.TransientModel):
     receipt_id = fields.Many2one('account.bank.statement.line', string='Incoming bank transaction', required=True)
     gross_return = fields.Monetary(string='Gross earnings returned', required=True)
 
+    reference = fields.Char(related='run_id.name')
+    receipt_label = fields.Char(related='receipt_id.payment_ref', string='Bank label')
+    receipt_amount = fields.Monetary(related='receipt_id.amount', currency_field='currency_id', string='Net received')
+
     def action_record(self):
         self.ensure_one()
         return self.run_id._record_partial_refund(self.receipt_id, self.gross_return)
@@ -30,9 +34,15 @@ class PartialPayrollRefund(models.Model):
 
     def action_tt_partial_refund(self):
         self.ensure_one()
+        contacts = self.employee_line_ids.employee_id.work_contact_id
+        used = self.tt_refund_ids.tt_refund_receipt_id
+        candidates = self.env['account.bank.statement.line'].search([
+            ('company_id', '=', self.company_id.id), ('amount', '>', 0), ('date', '>=', self.payment_date),
+            ('partner_id', 'in', contacts.ids), ('payment_ref', 'ilike', self.name), ('id', 'not in', used.ids)], limit=2)
         return {'type': 'ir.actions.act_window', 'name': _('Record Employee Refund'),
                 'res_model': 'spx.tt.payroll.refund.wizard', 'view_mode': 'form',
-                'target': 'new', 'context': {'default_run_id': self.id}}
+                'target': 'new', 'context': {'default_run_id': self.id,
+                    'default_receipt_id': candidates.id if len(candidates) == 1 else False}}
 
     def _completed_allocation_runs(self):
         runs = super()._completed_allocation_runs()

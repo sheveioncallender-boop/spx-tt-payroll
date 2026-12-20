@@ -96,7 +96,7 @@ class StatutoryReporting(models.TransientModel):
             row['ird_total'] = self.currency_id.round(row['paye'] + row['hs'])
             row['month'] = row['pay_date'][:7]
             row['paid'] = line.run_id.state == 'paid'
-            row['payment_status'] = _('Paid') if row['paid'] else _('Approved — unpaid')
+            row['payment_status'] = line.run_id._report_status_label({'paid': _('Paid'), 'approved': _('Approved — unpaid')})
             if not row['reconciles']:
                 issue('breakdown', row['employee'], row['run'], _('Saved earnings and deductions do not reconcile with payroll totals.'))
             if not self.currency_id.is_zero(row['excluded']):

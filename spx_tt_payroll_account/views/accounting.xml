@@ -39,7 +39,8 @@
         <field name="arch" type="xml"><form string="Record Employee Refund">
             <p>Select the employee’s incoming bank transaction. Include the original payroll number in its bank label. Enter the gross earnings returned. Payroll recalculates the deductions, checks the net receipt and posts the difference.</p>
             <group><field name="run_id"/><field name="company_id" invisible="1"/><field name="currency_id" invisible="1"/>
-                <field name="receipt_id" domain="[('company_id','=',company_id),('amount','&gt;',0)]" options="{'no_create': True}"/>
+                <field name="reference" invisible="1"/><field name="receipt_id" domain="[('company_id','=',company_id),('amount','&gt;',0),('payment_ref','ilike',reference)]" options="{'no_create': True}"/>
+                <field name="receipt_label" invisible="not receipt_id"/><field name="receipt_amount" invisible="not receipt_id"/>
                 <field name="gross_return"/></group>
             <footer><button name="action_record" string="Post and Match Refund" type="object" class="btn-primary"/>
                 <button string="Cancel" special="cancel" class="btn-secondary"/></footer>
