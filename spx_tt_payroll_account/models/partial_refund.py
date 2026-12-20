@@ -1,6 +1,7 @@
+from collections import defaultdict
 from copy import deepcopy
 
-from odoo import fields, models, _
+from odoo import api, Command, fields, models, _
 from odoo.exceptions import UserError
 
 from odoo.addons.spx_tt_payroll.models.calculation_security import WORKFLOW
@@ -24,13 +25,35 @@ class PayrollRefundWizard(models.TransientModel):
     receipt_label = fields.Char(related='receipt_id.payment_ref', string='Bank label')
     receipt_amount = fields.Monetary(related='receipt_id.amount', currency_field='currency_id', string='Net received')
 
+    authority_ids = fields.Many2many('res.partner', compute='_compute_authorities')
+    authority_receipt_ids = fields.Many2many('account.bank.statement.line', string='Authority bank repayments')
+
+    @api.depends('run_id')
+    def _compute_authorities(self):
+        for wizard in self:
+            wizard.authority_ids = wizard.run_id._refund_remittance_partners() if wizard.run_id else False
+
     def action_record(self):
         self.ensure_one()
-        return self.run_id._record_partial_refund(self.receipt_id, self.gross_return)
+        return self.run_id._record_partial_refund(self.receipt_id, self.gross_return, self.authority_receipt_ids)
 
 
 class PartialPayrollRefund(models.Model):
     _inherit = 'spx.tt.payroll.run'
+
+    tt_authority_return_ids = fields.Many2many('account.bank.statement.line', string='Authority bank repayments',
+                                                 compute='_compute_authority_returns')
+
+    @api.depends('tt_refund_receipt_id', 'tt_entry_ids.line_ids.matched_credit_ids.credit_move_id')
+    def _compute_authority_returns(self):
+        for run in self:
+            remits = run.tt_entry_ids.line_ids.filtered(lambda line: line.tt_payroll_role == 'remit')
+            run.tt_authority_return_ids = (remits.matched_credit_ids.credit_move_id.move_id.statement_line_id
+                                           if run.tt_refund_receipt_id else False)
+
+    def _refund_remittance_partners(self):
+        remits = self._tt_latest_entry().line_ids.filtered(lambda line: line.tt_payroll_role == 'remit')
+        return remits.tt_registered_payment_ids.filtered(lambda p: p.state not in ('canceled', 'rejected')).partner_id
 
     def action_tt_partial_refund(self):
         self.ensure_one()
@@ -39,10 +62,16 @@ class PartialPayrollRefund(models.Model):
         candidates = self.env['account.bank.statement.line'].search([
             ('company_id', '=', self.company_id.id), ('amount', '>', 0), ('date', '>=', self.payment_date),
             ('partner_id', 'in', contacts.ids), ('payment_ref', 'ilike', self.name), ('id', 'not in', used.ids)], limit=2)
+        authorities = self._refund_remittance_partners()
+        returns = self.env['account.bank.statement.line'].search([
+            ('company_id', '=', self.company_id.id), ('amount', '>', 0), ('date', '>=', self.payment_date),
+            ('partner_id', 'in', authorities.ids), ('payment_ref', 'ilike', self.name),
+            ('is_reconciled', '=', False)]) if authorities else self.env['account.bank.statement.line']
         return {'type': 'ir.actions.act_window', 'name': _('Record Employee Refund'),
                 'res_model': 'spx.tt.payroll.refund.wizard', 'view_mode': 'form',
                 'target': 'new', 'context': {'default_run_id': self.id,
-                    'default_receipt_id': candidates.id if len(candidates) == 1 else False}}
+                    'default_receipt_id': candidates.id if len(candidates) == 1 else False,
+                    'default_authority_receipt_ids': [Command.set(returns.ids)]}}
 
     def _completed_allocation_runs(self):
         runs = super()._completed_allocation_runs()
@@ -50,8 +79,11 @@ class PartialPayrollRefund(models.Model):
             runs -= self.tt_refund_of_id | self.tt_refund_of_id.tt_refund_ids
         return runs
 
-    def _record_partial_refund(self, receipt, amount):
+    def _record_partial_refund(self, receipt, amount, authority_receipts=None):
         self._check_refund_access()
+        if authority_receipts is None:
+            authority_receipts = self.env['account.bank.statement.line']
+        authority_receipts.check_access('read')
         receipt.ensure_one()
         receipt.check_access('read')
         existing = self.search([('tt_refund_receipt_id', '=', receipt.id)], limit=1)
@@ -115,15 +147,15 @@ class PartialPayrollRefund(models.Model):
         correction.sudo().with_company(self.company_id)._tt_prepare_accrual()
         adjustment = correction._tt_latest_entry()
         adjustment.write({'date': receipt.date})
-        # Verify the original accounts even if the payroll configuration has changed since payment.
+        sources = {}
         for entry in adjustment.line_ids:
-            original_entries = move.line_ids.filtered(lambda l: l.tt_payroll_role == entry.tt_payroll_role
+            booked = move.line_ids.filtered(lambda l: l.tt_payroll_role == entry.tt_payroll_role
                 and l.partner_id == entry.partner_id and l.account_id == entry.account_id and l.name == entry.name)
-            if not original_entries:
+            if not booked:
                 raise UserError(_('The refund accounts differ from the original posting. Review the payroll mappings.'))
-            if entry.tt_payroll_role == 'remit' and currency.compare_amounts(
-                    entry.balance, -sum(original_entries.mapped('amount_residual'))) > 0:
-                raise UserError(_('Part of this remittance was already settled. Review the authority credit before posting.'))
+            if entry.tt_payroll_role == 'remit':
+                sources[entry] = booked
+        returns = self._authority_return_matches(sources, authority_receipts, receipt)
         adjustment.action_post()
         debit = adjustment.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
         if suspense:
@@ -131,18 +163,97 @@ class PartialPayrollRefund(models.Model):
         if counterpart.partner_id != wage.partner_id:
             raise UserError(_('The bank counterpart must identify the original employee.'))
         (debit | counterpart).reconcile()
-        for entry in adjustment.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit'):
-            source = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit' and l.name == entry.name
-                and l.account_id == entry.account_id and l.partner_id == entry.partner_id and not l.reconciled)
-            (entry | source).reconcile()
+        for entry, booked in sources.items():
+            unpaid = booked.filtered(lambda l: not l.reconciled)
+            if unpaid:
+                (entry | unpaid).reconcile()
+        for (partner, account), bank_returns in returns.items():
+            entries = adjustment.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit' and
+                l.partner_id == partner and l.account_id == account and not l.reconciled)
+            for statement, credit in bank_returns:
+                if credit.account_id != account:
+                    credit.write({'account_id': account.id, 'partner_id': partner.id, 'date_maturity': statement.date})
+                entries |= credit
+            entries.reconcile()
+        if any(not entry.reconciled for entry in sources) or any(not s.is_reconciled for s in authority_receipts):
+            raise UserError(_('The statutory refund and its bank repayments must reconcile in full.'))
         if not debit.reconciled or not receipt.is_reconciled:
             raise UserError(_('The refund journal and bank return must reconcile in full.'))
         correction._set_state('paid')
         evidence = dict(source=self.name, correction=correction.name, original_entry=move.name,
-                        adjustment=adjustment.name, receipt=receipt.id, gross=amount, net=receipt.amount)
+                        adjustment=adjustment.name, receipt=receipt.id, gross=amount, net=receipt.amount,
+                        authority_returns=[dict(statement=s.id, partner=s.partner_id.id, amount=s.amount)
+                                           for s in authority_receipts])
         correction._record_change(_('Employee bank refund matched'), evidence)
         self._record_change(_('Employee bank refund matched'), evidence)
         return self._tt_account_action(self._name, correction, _('Payroll Refund'))
+
+    def _authority_return_matches(self, sources, receipts, employee_receipt):
+        """Match only cash actually returned to the company. Keep original outgoing matches intact."""
+        currency = self.currency_id
+        required = defaultdict(float)
+        paid_on = {}
+        for debit, booked in sources.items():
+            if booked._tt_has_unapplied_payment():
+                raise UserError(_('Finish the original remittance payment match before recording the refund.'))
+            needed = currency.round(debit.balance + sum(booked.mapped('amount_residual')))
+            if needed <= 0:
+                continue
+            key = (debit.partner_id, debit.account_id)
+            cleared = 0.0
+            for match in booked.matched_debit_ids:
+                payment = match.debit_move_id.move_id.origin_payment_id
+                if not payment or payment not in booked.tt_registered_payment_ids:
+                    continue
+                liquidity, payable, _other = payment._seek_for_lines()
+                if (payment.state in ('draft', 'canceled', 'rejected') or payment.move_id.state != 'posted'
+                        or payment.payment_type != 'outbound' or payment.journal_id.type != 'bank'
+                        or payment.currency_id != currency or payment.partner_id != debit.partner_id
+                        or match.debit_move_id not in payable or not payment.is_matched
+                        or not liquidity or any(not l.reconciled for l in liquidity)):
+                    continue
+                opposite = self._tt_counterparts(liquidity)
+                bank = opposite.move_id.statement_line_id
+                if (not bank or any(not l.move_id.statement_line_id for l in opposite)
+                        or any(s.amount >= 0 or s.company_id != self.company_id for s in bank)):
+                    continue
+                cleared += match.credit_amount_currency
+                latest = max(bank.mapped('date'))
+                paid_on[key] = max(paid_on.get(key, latest), latest)
+            if currency.compare_amounts(cleared, needed) < 0:
+                raise UserError(_('Match the original %(name)s remittance to its outbound bank transaction first.',
+                                  name=debit.partner_id.display_name))
+            required[key] += needed
+
+        grouped = defaultdict(list)
+        for statement in receipts:
+            partner = statement.partner_id
+            keys = [k for k in required if k[0] == partner]
+            if (len(keys) != 1 or statement == employee_receipt or statement.company_id != self.company_id
+                    or statement.journal_id.type != 'bank' or statement.currency_id != currency
+                    or statement.foreign_currency_id or statement.move_id.state != 'posted' or statement.amount <= 0
+                    or self.name not in (statement.payment_ref or '') or statement.date < paid_on[keys[0]]):
+                raise UserError(_('Choose an incoming company bank repayment from the original authority, dated on or after its cleared remittance and labelled with this payroll number.'))
+            account = keys[0][1]
+            liquidity, suspense, other = statement._seek_for_lines()
+            credit = suspense | other
+            if (len(liquidity) != 1 or len(credit) != 1
+                    or credit.account_id not in (statement.journal_id.suspense_account_id, account)
+                    or credit.matched_debit_ids or credit.matched_credit_ids or (other and credit.partner_id != partner)
+                    or currency.compare_amounts(liquidity.balance, statement.amount)
+                    or currency.compare_amounts(-credit.balance, statement.amount)):
+                raise UserError(_('Choose an unallocated bank repayment or an open credit on the original authority account.'))
+            grouped[keys[0]].append((statement, credit))
+        missing = []
+        for key, expected in required.items():
+            received = sum(st.amount for st, _credit in grouped.get(key, []))
+            if currency.compare_amounts(received, expected):
+                missing.append(_('%(name)s: expected %(expected).2f, selected %(received).2f',
+                                 name=key[0].display_name, expected=expected, received=received))
+        if missing:
+            raise UserError(_('The original remittances were paid. Select the corresponding authority bank repayments in %(currency)s.\n%(details)s',
+                              currency=currency.name, details='\n'.join(missing)))
+        return grouped
 
     def _calculate_partial_return(self, original, earning, remaining, amount, previous):
         # Replay positive retained earnings under the original pay date and period. Freeze only

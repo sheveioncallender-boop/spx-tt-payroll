@@ -430,3 +430,58 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         self.assertAlmostEqual(second_run.employee_line_ids.locked_summary['ytd']['net'], regular.net_pay + retained_second.net_pay)
         for field in ('gross_pay', 'net_pay', 'paye_amount', 'employee_nis_amount', 'employer_nis_amount'):
             self.assertAlmostEqual(original[field] + result[field] + second_run.employee_line_ids[field], retained_second[field])
+
+    def test_employee_refund_after_cleared_remittances_needs_separate_bank_repayments(self):
+        self.env.ref('base.TTD').active = True
+        self.env.company.currency_id = self.env.ref('base.TTD')
+        insurance = self.env['res.partner'].create({'name': 'QA National Insurance'})
+        self.cfg.rule_ids.filtered(lambda rule: rule.pay_item_id.statutory_code in
+                                   ('employee_nis', 'employer_nis')).partner_id = insurance
+        base, regular = self.full_pay()
+        base.action_approve()
+        source, wage = self._pay_bonus(base)
+        original = source.employee_line_ids
+        frozen = original.locked_summary
+        payments = self.register(source.action_tt_remit())
+        for payment in payments:
+            self.match_bank(payment)
+        accrual = source.tt_entry_ids
+        remits = accrual.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit')
+        before = remits.matched_debit_ids
+        self.assertTrue(all(l.reconciled for l in remits))
+        self.assertFalse(any((source.tt_wages_due, source.tt_wages_bank, source.tt_remit_due, source.tt_remit_bank)))
+
+        def receipt(partner, amount, label):
+            return self.env['account.bank.statement.line'].create({
+                'journal_id': wage.journal_id.id, 'date': '2026-02-01', 'partner_id': partner.id,
+                'payment_ref': label + ' ' + source.name, 'amount': amount})
+
+        employee_return = receipt(wage.partner_id, original.net_pay, 'Employee return')
+        wizard = self.env['spx.tt.payroll.refund.wizard'].create({
+            'run_id': source.id, 'receipt_id': employee_return.id, 'gross_return': original.gross_pay})
+        count = self.env['account.move'].search_count([])
+        with self.assertRaisesRegex(UserError, 'original remittances were paid'), self.env.cr.savepoint():
+            wizard.action_record()
+        self.assertFalse(source.tt_refund_ids)
+        self.assertFalse(employee_return.is_reconciled)
+        self.assertEqual(self.env['account.move'].search_count([]), count)
+        paye_return = receipt(self.authority, original.paye_amount, 'Authority repayment')
+        nis_total = original.employee_nis_amount + original.employer_nis_amount
+        nis_return = receipt(insurance, nis_total, 'Authority repayment')
+        wizard.authority_receipt_ids = paye_return
+        with self.assertRaisesRegex(UserError, 'QA National Insurance'), self.env.cr.savepoint():
+            wizard.action_record()
+        wizard.authority_receipt_ids = nis_return | paye_return
+        correction = self.env[source._name].browse(wizard.action_record()['res_id'])
+        self.assertEqual(wizard.action_record()['res_id'], correction.id)
+        self.assertEqual(correction.tt_authority_return_ids, nis_return | paye_return)
+        self.assertTrue(all(s.is_reconciled for s in (employee_return | nis_return | paye_return)))
+        self.assertEqual(remits.matched_debit_ids, before)
+        self.assertTrue(all(p.is_matched for p in payments | wage))
+        self.assertFalse(accrual.reversal_move_ids)
+        self.assertEqual(original.locked_summary, frozen)
+        for key in ('gross', 'net', 'paye', 'nis', 'hsur'):
+            self.assertAlmostEqual(correction.employee_line_ids.locked_summary['ytd'][key], regular.locked_summary['ytd'][key])
+        self.assertEqual(correction.tt_entry_ids.state, 'posted')
+        self.assertFalse(any((correction.tt_wages_due, correction.tt_wages_bank,
+                              correction.tt_remit_due, correction.tt_remit_bank)))

@@ -42,6 +42,12 @@
                 <field name="reference" invisible="1"/><field name="receipt_id" domain="[('company_id','=',company_id),('amount','&gt;',0),('payment_ref','ilike',reference)]" options="{'no_create': True}"/>
                 <field name="receipt_label" invisible="not receipt_id"/><field name="receipt_amount" invisible="not receipt_id"/>
                 <field name="gross_return"/></group>
+            <field name="authority_ids" invisible="1"/>
+            <group invisible="not authority_ids" string="Paid remittances">
+                <p colspan="2">Select the money each authority returned to the company for this payroll. The original payments stay matched. A pending claim or a credit issued to the employee requires separate review.</p>
+                <field name="authority_receipt_ids" widget="many2many_tags"
+                    domain="[('company_id','=',company_id),('amount','&gt;',0),('partner_id','in',authority_ids),('payment_ref','ilike',reference)]" options="{'no_create': True}"/>
+            </group>
             <footer><button name="action_record" string="Post and Match Refund" type="object" class="btn-primary"/>
                 <button string="Cancel" special="cancel" class="btn-secondary"/></footer>
         </form></field>
@@ -93,6 +99,11 @@
                     <p invisible="tt_ledger_state != 'registered'">Match the wage payment to its bank transaction in Accounting.</p>
                     <p invisible="tt_ledger_state != 'review'">Review the wage matches and payment status in Accounting before closing this run.</p>
                     <field name="tt_refund_receipt_id" invisible="not tt_refund_receipt_id"/>
+                    <group string="Authority bank repayments" invisible="not tt_authority_return_ids">
+                        <field name="tt_authority_return_ids" nolabel="1" readonly="1"><list create="0" delete="0">
+                            <field name="date"/><field name="partner_id"/><field name="payment_ref"/><field name="amount"/>
+                        </list></field>
+                    </group>
                     <p invisible="not tt_refund_of_id or tt_refund_receipt_id">The returned payment is included in payroll totals. The original payroll holds the posted journal reversal and bank matches.</p>
                     <p invisible="tt_ledger_state != 'legacy' or tt_refund_of_id">This run was paid before Accounting was connected. Its payroll history has been preserved.</p>
                     <button name="action_tt_liabilities" string="Liabilities and Recoveries" type="object" groups="account.group_account_user" invisible="tt_ledger_state in ('none', 'zero', 'legacy')"/>
