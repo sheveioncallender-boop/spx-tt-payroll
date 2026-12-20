@@ -44,6 +44,11 @@
             <xpath expr="//button[@name='action_mark_paid']" position="before">
                 <button name="action_tt_entries" string="Review Journal Entry" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'draft'"/>
                 <field name="tt_remit_pending_bank" invisible="1"/>
+                <field name="tt_refund_ids" invisible="1"/>
+                <button name="action_tt_record_refund" string="Record Payroll Refund" type="object" class="btn-primary" groups="spx_tt_payroll.group_tt_payroll_manager"
+                        invisible="state != 'paid' or not is_off_cycle or tt_ledger_state != 'reversed' or tt_refund_ids"
+                        confirm="Record the matched bank refund as a payroll correction? The original payslip is retained. Accounting has already posted the reversal."/>
+                <button name="action_tt_open_refund" string="View Payroll Refund" type="object" invisible="not tt_refund_ids"/>
                 <button name="action_tt_bank_matching" string="Reconcile Wage Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'registered'"/>
                 <button name="action_tt_bank_matching" string="Reconcile Remittance" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'paid' or not tt_remit_pending_bank or tt_remit_due"/>
                 <button name="action_tt_payments" string="Review Bank Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'review'"/>
@@ -61,7 +66,8 @@
             </xpath>
             <xpath expr="//page[@name='summary']" position="after">
                 <page string="Accounting" name="tt_accounting" invisible="state not in ('approved', 'paid')">
-                    <group><group><field name="tt_ledger_state"/>
+                    <group><group><field name="tt_refund_of_id" invisible="not tt_refund_of_id"/>
+                        <field name="tt_ledger_state" invisible="tt_refund_of_id"/>
                         <field name="tt_wages_due" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/>
                         <field name="tt_wages_bank" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/>
                         <field name="tt_remit_bank" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/>
@@ -69,7 +75,8 @@
                     <p invisible="tt_ledger_state != 'draft'">Open Journal Entries to review and post payroll in Accounting.</p>
                     <p invisible="tt_ledger_state != 'registered'">Match the wage payment to its bank transaction in Accounting.</p>
                     <p invisible="tt_ledger_state != 'review'">Review the wage matches and payment status in Accounting before closing this run.</p>
-                    <p invisible="tt_ledger_state != 'legacy'">This run was paid before Accounting was connected. Its payroll history has been preserved.</p>
+                    <p invisible="not tt_refund_of_id">The returned payment is included in payroll totals. The original payroll holds the posted journal reversal and bank matches.</p>
+                    <p invisible="tt_ledger_state != 'legacy' or tt_refund_of_id">This run was paid before Accounting was connected. Its payroll history has been preserved.</p>
                     <button name="action_tt_liabilities" string="Liabilities and Recoveries" type="object" groups="account.group_account_user" invisible="tt_ledger_state in ('none', 'zero', 'legacy')"/>
                     <button name="action_tt_remit" string="Register Remittance" type="object" groups="account.group_account_user" invisible="state == 'paid' or tt_ledger_state in ('none', 'draft', 'legacy', 'reversed') or not tt_remit_due"/>
                     <button name="action_tt_prepare_entry" string="Prepare Journal Entry" type="object" groups="account.group_account_manager" invisible="state != 'approved' or tt_ledger_state not in ('none', 'reversed')" confirm="Prepare a draft accrual for this run? First verify that Finance has not already booked this payroll manually."/>
@@ -84,4 +91,15 @@
             <field name="tt_payroll_run_id" invisible="not tt_payroll_run_id" groups="spx_tt_payroll.group_tt_payroll_user"/>
         </xpath></field>
     </record>
+    <template id="payslip_refund" inherit_id="spx_tt_payroll.report_tt_payroll_payslip">
+        <xpath expr="//div[hasclass('tt-document-title')]" position="replace">
+            <div class="tt-document-title"><t t-if="doc.run_id.tt_refund_of_id">Payroll refund</t><t t-else="">Payslip</t></div>
+        </xpath>
+        <xpath expr="//span[@t-field='doc.run_id.name']/ancestor::tr[1]" position="after">
+            <tr t-if="doc.run_id.tt_refund_of_id"><th>Original payslip run</th><td t-esc="doc.run_id.tt_refund_of_id.name"/></tr>
+        </xpath>
+        <xpath expr="//div[hasclass('tt-payment')]/div[hasclass('tt-label')]" position="replace">
+            <div class="tt-label"><t t-if="doc.run_id.tt_refund_of_id">Payroll refund</t><t t-else="">Net pay</t></div>
+        </xpath>
+    </template>
 </odoo>

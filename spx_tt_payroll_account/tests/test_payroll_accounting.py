@@ -260,3 +260,59 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         pay_and_match(run.with_user(finance).action_tt_remit())
         self.assertFalse(any((run.tt_wages_due, run.tt_wages_bank, run.tt_remit_due, run.tt_remit_bank)))
         self.assertEqual(run.next_step, 'Payroll Complete')
+
+    def test_matched_supplement_return_posts_only_to_payroll(self):
+        base, regular_line = self.full_pay()
+        base.action_approve()
+        supplement = self.env['spx.tt.payroll.run'].create({
+            'regular_run_id': base.id, 'pay_frequency_id': self.env.ref('spx_tt_payroll.pay_frequency_off_cycle').id,
+            'date_start': base.date_start, 'date_end': base.date_end,
+            'payment_date': base.payment_date, 'supplement_reason': 'Test additional pay'})
+        line = supplement.employee_line_ids
+        self.env['spx.tt.payroll.run.item'].create({
+            'run_employee_id': line.id, 'pay_item_id': self.env.ref('spx_tt_payroll.pay_item_phone_allowance').id,
+            'category': 'earning', 'calculation_method': 'manual', 'manual_amount': 100,
+            'exclude_from_paye': True, 'nis_applicable': False})
+        supplement.action_calculate()
+        line.action_confirm_supplement()
+        line.action_mark_reviewed()
+        supplement.action_approve()
+        self.assertEqual(line.net_pay, 100)
+        saved = line._payslip_summary_values()
+        entry = supplement.tt_entry_ids
+        entry.action_post()
+        payment = self.register(supplement.action_tt_pay_wages())
+        self.match_bank(payment)
+        supplement.action_mark_paid()
+        with self.assertRaises(UserError):
+            supplement.action_tt_record_refund()
+        payable = entry.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
+        payable.remove_move_reconcile()
+        reverse = entry._reverse_moves([{'date': entry.date}], cancel=True)
+        with self.assertRaisesRegex(UserError, 'bank debit'):
+            supplement.action_tt_record_refund()
+        receipt = self.env['account.bank.statement.line'].create({
+            'journal_id': payment.journal_id.id, 'date': '2026-02-01',
+            'payment_ref': 'Employee returned bonus', 'amount': 100, 'partner_id': payable.partner_id.id,
+            'counterpart_account_id': payable.account_id.id})
+        return_line = receipt.move_id.line_ids.filtered(lambda l: l.account_id == payable.account_id)
+        (payment._seek_for_lines()[1] | return_line).reconcile()
+        count = self.env['account.move'].search_count([])
+        action = supplement.action_tt_record_refund()
+        correction = self.env['spx.tt.payroll.run'].browse(action['res_id'])
+        self.assertEqual(correction.tt_refund_of_id, supplement)
+        self.assertEqual(correction.payment_date, receipt.date)
+        self.assertEqual(correction.net_pay, -100)
+        self.assertEqual(correction.employee_line_ids.locked_summary['ytd']['net'], regular_line.locked_summary['ytd']['net'])
+        self.assertEqual(line._payslip_summary_values(), saved)
+        self.assertEqual(supplement.action_tt_record_refund()['res_id'], correction.id)
+        self.assertEqual(entry.reversal_move_ids, reverse)
+        self.assertEqual(self.env['account.move'].search_count([]), count)
+        self.assertFalse(correction.tt_entry_ids)
+        report = self.env['spx.tt.payroll.reporting'].create({
+            'company_id': base.company_id.id, 'currency_id': base.currency_id.id,
+            'date_from': base.payment_date, 'date_to': receipt.date,
+            'run_ids': [Command.set((base | supplement | correction).ids)]})
+        self.assertEqual(report._report_data()['totals']['net'], base.net_pay)
+        with self.assertRaises(UserError):
+            correction.write({'tt_refund_of_id': False})
