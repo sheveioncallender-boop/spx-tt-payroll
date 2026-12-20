@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_attendance_note_wizard" model="ir.ui.view">
+        <field name="name">spx.tt.payroll.attendance.note.wizard.form</field>
+        <field name="model">spx.tt.payroll.attendance.note.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Add Attendance Note">
+                <field name="run_employee_id" invisible="1" force_save="1"/>
+                <group>
+                    <field name="employee_id" options="{'no_open': True}"/>
+                    <field name="missing_hours"/>
+                    <field name="note" default_focus="1" placeholder="Explain the missing hours…"/>
+                </group>
+                <footer>
+                    <button name="action_save_note" type="object" class="btn-primary" string="Save Note"/>
+                    <button special="cancel" class="btn-secondary" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

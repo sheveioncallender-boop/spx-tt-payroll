@@ -266,6 +266,7 @@ class TTPayrollRunEmployee(models.Model):
     attendance_confirmed = fields.Boolean(string="Attendance Confirmed", copy=False)
     attendance_row_message = fields.Char(string="Attendance", compute="_compute_attendance_row")
     attendance_row_can_confirm = fields.Boolean(compute="_compute_attendance_row")
+    attendance_row_can_add_note = fields.Boolean(compute="_compute_attendance_row")
     attendance_review_note = fields.Text(
         string="Attendance Review Note",
         help="Explain clocking corrections, paid leave decisions, or accepted unpaid hours.",
@@ -2112,6 +2113,7 @@ class TTPayrollRunEmployee(models.Model):
     def _compute_attendance_row(self):
         for line in self:
             can_confirm = False
+            can_add_note = False
             if line.is_off_cycle or line.review_state in ("on_hold", "excluded"):
                 message = False
             elif line.run_state in ("approved", "paid", "cancelled"):
@@ -2130,12 +2132,15 @@ class TTPayrollRunEmployee(models.Model):
                 message = _("Confirmed")
             elif line._attendance_review_needs_note():
                 if line.missing_hours:
+                    can_add_note = line.run_state == "attendance_review"
                     message = _("Add a note for %s missing hours") % formatLang(self.env, line.missing_hours, digits=2)
                 else:
                     message = _("Explain hours adjustment")
             else:
                 can_confirm = True
-                if line.attendance_adjustment_hours:
+                if line.missing_hours:
+                    message = _("Ready to confirm")
+                elif line.attendance_adjustment_hours:
                     message = _("Adjusted hours need confirmation")
                 elif line.paid_leave_hours:
                     message = _("Includes %s h paid leave") % formatLang(self.env, line.paid_leave_hours, digits=2)
@@ -2143,12 +2148,28 @@ class TTPayrollRunEmployee(models.Model):
                     message = _("Includes %s h unpaid leave") % formatLang(self.env, line.unpaid_leave_hours, digits=2)
                 elif line.overtime_hours:
                     message = _("Review approved overtime")
-                elif line.missing_hours:
-                    message = _("Confirm hours with note")
                 else:
                     message = _("Clocked hours await review")
             line.attendance_row_message = message
             line.attendance_row_can_confirm = can_confirm
+            line.attendance_row_can_add_note = can_add_note
+
+    def _check_can_add_attendance_note(self):
+        self.ensure_one()
+        self.check_access("write")
+        if not self.attendance_row_can_add_note:
+            raise UserError(_("This employee no longer needs a short-hours note. Reopen the payroll run to see the current step."))
+
+    def action_open_attendance_note(self):
+        self._check_can_add_attendance_note()
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Add Attendance Note"),
+            "res_model": "spx.tt.payroll.attendance.note.wizard",
+            "views": [(self.env.ref("spx_tt_payroll.view_attendance_note_wizard").id, "form")],
+            "target": "new",
+            "context": {"default_run_employee_id": self.id},
+        }
 
     def action_confirm_attendance(self):
         self._check_editable()

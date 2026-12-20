@@ -67,6 +67,30 @@ class TestCalculationFixes(TransactionCase):
         self.assertEqual(run.state, "paid")
         self.assertEqual(run.net_pay, net)
 
+    def test_short_hours_note_unlocks_confirmation_only(self):
+        run, line = self.new_run()
+        run._set_state("attendance_review")
+        self.assertTrue(line.attendance_row_can_add_note)
+        self.assertFalse(line.attendance_row_can_confirm)
+        action = line.action_open_attendance_note()
+        wizard = self.env[action["res_model"]].with_context(action["context"]).create({"note": "   "})
+        with self.assertRaises(UserError):
+            wizard.action_save_note()
+        self.assertFalse(line.attendance_review_note)
+        hours = line.payable_hours
+        wizard.note = "  Missed shifts verified by supervisor.  "
+        wizard.action_save_note()
+        self.assertEqual(line.attendance_review_note, "Missed shifts verified by supervisor.")
+        self.assertEqual(line.payable_hours, hours)
+        self.assertFalse(line.attendance_row_can_add_note)
+        self.assertTrue(line.attendance_row_can_confirm)
+        self.assertFalse(line.attendance_confirmed)
+        self.assertEqual(run.pending_attendance, 1)
+        with self.assertRaises(UserError):
+            wizard.action_save_note()
+        line.action_confirm_attendance()
+        self.assertEqual(run.pending_attendance, 0)
+
     def test_monthly_row_explains_open_clocking(self):
         self.env["hr.attendance"].create({
             "employee_id": self.employee.id, "check_in": "2026-01-05 08:00:00",

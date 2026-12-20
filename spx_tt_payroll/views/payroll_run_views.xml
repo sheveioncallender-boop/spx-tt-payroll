@@ -180,6 +180,7 @@
                                     <field name="attendance_review_note" string="Attendance Note" placeholder="Reason for a short or adjusted period"
                                            column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'" optional="show"/>
                                     <field name="attendance_row_can_confirm" column_invisible="True"/>
+                                    <field name="attendance_row_can_add_note" column_invisible="True"/>
                                     <field name="attendance_row_message" column_invisible="parent.is_off_cycle"
                                            class="text-wrap" readonly="1"/>
                                     <field name="currency_id" column_invisible="True"/>
@@ -193,14 +194,18 @@
                                            decoration-success="display_status == 'reviewed'"
                                            decoration-warning="display_status == 'on_hold'"
                                            decoration-muted="display_status == 'excluded'"/>
+                                    <button name="action_open_attendance_note" type="object" string="Add Note" class="fw-bold"
+                                            column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'"
+                                            invisible="not id or not attendance_row_can_add_note"
+                                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                                    <button name="action_confirm_attendance" type="object" string="Confirm Attendance" class="fw-bold"
+                                            column_invisible="parent.is_off_cycle or parent.state in ['approved', 'paid', 'cancelled']"
+                                            invisible="not id or not attendance_row_can_confirm"
+                                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
                                     <button name="action_open_attendances" type="object" string="Clockings"
                                             column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'"/>
                                     <button name="action_open_hours_adjustment_wizard" type="object" string="Adjust Hours"
                                             column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'"
-                                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                                    <button name="action_confirm_attendance" type="object" string="Confirm Attendance"
-                                            column_invisible="parent.is_off_cycle or parent.state in ['approved', 'paid', 'cancelled']"
-                                            invisible="not id or not attendance_row_can_confirm"
                                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
                                     <button name="action_mark_reviewed" type="object" string="Mark Reviewed"
                                             column_invisible="parent.state not in ['calculated', 'under_review']"

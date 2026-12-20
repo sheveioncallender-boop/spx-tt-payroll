@@ -15,7 +15,7 @@ class EmployeeStep extends Component {
         requestAnimationFrame(() => {
             const table = form.querySelector('.o_field_widget[name="employee_line_ids"]');
             const actions = table?.querySelectorAll(this.props.review
-                ? 'button[name="action_mark_reviewed"]' : 'button[name="action_confirm_attendance"]');
+                ? 'button[name="action_mark_reviewed"]' : 'button[name="action_open_attendance_note"], button[name="action_confirm_attendance"]');
             const next = Array.from(actions || []).find(button => button.getClientRects().length);
             (next || table)?.scrollIntoView({ block: "center" });
             (next || tab)?.focus({ preventScroll: true });

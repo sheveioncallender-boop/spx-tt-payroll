@@ -1,5 +1,6 @@
 from . import payroll_readiness
 
+from . import attendance_note
 from . import payroll_hours_adjustment
 
 from . import payroll_attention
