@@ -41,7 +41,10 @@
                         </div>
                         <div>
                             <span class="text-muted" invisible="not next_owner"><field name="next_owner" readonly="1"/></span>
-                            <button name="action_open_current_run" type="object" class="btn btn-primary" title="Open the selected payroll run">
+                            <span invisible="can_take_next_step"><field name="next_step" readonly="1"/></span>
+                            <field name="can_take_next_step" invisible="1"/>
+                            <button name="action_open_current_run" type="object" string="Open Run" class="btn-secondary" invisible="can_take_next_step"/>
+                            <button name="action_open_current_run" type="object" class="btn btn-primary" title="Open the selected payroll run" invisible="not can_take_next_step">
                                 <field name="next_step" readonly="1"/>
                             </button>
                         </div>

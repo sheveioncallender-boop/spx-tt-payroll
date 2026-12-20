@@ -32,6 +32,7 @@ class TTPayrollDashboard(models.TransientModel):
     has_current_run = fields.Boolean(compute="_compute_dashboard")
     next_step = fields.Char(related="payroll_run_id.next_step")
     next_owner = fields.Char(related="payroll_run_id.next_owner")
+    can_take_next_step = fields.Boolean(related="payroll_run_id.can_take_next_step", compute_sudo=False)
     run_name = fields.Char(compute="_compute_dashboard")
     run_period = fields.Char(compute="_compute_dashboard")
     run_pay_date = fields.Date(compute="_compute_dashboard")

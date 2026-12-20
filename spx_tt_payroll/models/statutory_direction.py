@@ -78,7 +78,7 @@ class PayrollStatutoryDirection(models.Model):
         self.ensure_one()
         profile = self._get_statutory_profile()
         values = {
-            'employee': self.employee_id.read([field for field in ('birthday', 'contract_date_start', 'contract_date_end') if field in self.employee_id._fields])[0],
+            'employee': self.employee_id.sudo().read([field for field in ('birthday', 'contract_date_start', 'contract_date_end') if field in self.employee_id._fields])[0],
             'run': self.run_id.read(['date_start', 'date_end', 'payment_date', 'pay_frequency_id', 'company_id'])[0],
             'profile': {k:v for k,v in profile.read()[0].items() if k not in ('write_date','write_uid','create_date','create_uid','display_name','notes')} if profile else {},
             'calculation': self.read(['payable_hours', 'scheduled_hours', 'actual_worked_hours',

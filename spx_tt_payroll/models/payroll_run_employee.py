@@ -1075,8 +1075,10 @@ class TTPayrollRunEmployee(models.Model):
             add("nonresident_tax_review", _("Non-resident tax treatment needs confirmation"),
                 _("IRD requires non-resident tax liability to be evaluated by its International Tax Unit. Resident-only deductions have not reduced this draft PAYE. This build cannot approve a non-resident payroll until that treatment is validated."),
                 "statutory_profile", _("Open Statutory Details"), 47)
-        employment_start = getattr(self.employee_id, 'contract_date_start', False)
-        employment_end = getattr(self.employee_id, 'contract_date_end', False)
+        # Staff can check the payroll exception without reading private contract fields.
+        employee = self.employee_id.sudo()
+        employment_start = employee.contract_date_start
+        employment_end = employee.contract_date_end
         if ((employment_start and self.run_id.date_start < employment_start <= self.run_id.date_end)
                 or (employment_end and self.run_id.date_start <= employment_end < self.run_id.date_end)):
             add('partial_employment_period', _('Employment starts or ends during this payroll'),

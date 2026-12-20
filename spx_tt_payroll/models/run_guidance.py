@@ -26,32 +26,45 @@ class PayrollRun(models.Model):
     next_step = fields.Char(compute="_compute_next_step")
     next_owner = fields.Char(compute="_compute_next_step")
 
+    can_take_next_step = fields.Boolean(compute="_compute_next_step")
+
     def _workflow_step(self):
         self.ensure_one()
         if self.state == "draft":
             if self.existing_run_url:
-                return _("Open Existing Run"), _("Payroll Clerk")
+                return _("Open Existing Run"), "spx_tt_payroll.group_tt_payroll_officer"
             if self.is_off_cycle and self.employee_count:
-                return _("Calculate Payroll"), _("Payroll Clerk")
-            return _("Generate Payroll"), _("Payroll Clerk")
+                return _("Calculate Payroll"), "spx_tt_payroll.group_tt_payroll_officer"
+            return _("Generate Payroll"), "spx_tt_payroll.group_tt_payroll_officer"
         if self.state == "attendance_review":
             if self.pending_attendance and not self.is_off_cycle:
-                return _("Confirm Attendance"), _("Payroll Clerk")
-            return _("Calculate Payroll"), _("Payroll Clerk")
+                return _("Confirm Attendance"), "spx_tt_payroll.group_tt_payroll_officer"
+            return _("Calculate Payroll"), "spx_tt_payroll.group_tt_payroll_officer"
         if self.state == "calculated":
             if self.pending_reviews:
-                return _("Review Calculations"), _("Payroll Reviewer")
-            return _("Submit for Review"), _("Payroll Clerk")
+                return _("Review Calculations"), "spx_tt_payroll.group_tt_payroll_reviewer"
+            return _("Submit for Review"), "spx_tt_payroll.group_tt_payroll_officer"
         if self.state == "under_review":
-            return _("Approve Payroll"), _("Payroll Manager")
+            return _("Approve Payroll"), "spx_tt_payroll.group_tt_payroll_manager"
         if self.state == "approved":
-            return _("Mark Paid"), _("Payroll Manager")
+            return _("Mark Paid"), "spx_tt_payroll.group_tt_payroll_manager"
         return (_("Payroll Complete") if self.state == "paid" else _("Cancelled")), False
 
     @api.depends("state", "pending_attendance", "pending_reviews", "existing_run_url", "employee_count", "is_off_cycle")
+    @api.depends_context("uid", "lang")
     def _compute_next_step(self):
+        owners = {
+            "spx_tt_payroll.group_tt_payroll_officer": _("Payroll Clerk"),
+            "spx_tt_payroll.group_tt_payroll_reviewer": _("Payroll Reviewer"),
+            "spx_tt_payroll.group_tt_payroll_manager": _("Payroll Manager"),
+            "account.group_account_user": _("Accountant"),
+            "account.group_account_manager": _("Accounting Administrator"),
+        }
         for run in self:
-            run.next_step, run.next_owner = run._workflow_step()
+            step, group = run._workflow_step()
+            run.next_step = step
+            run.next_owner = owners.get(group, False)
+            run.can_take_next_step = bool(group and self.env.user.has_group(group))
 
     def _scope(self):
         return [("company_id", "=", self.company_id.id),

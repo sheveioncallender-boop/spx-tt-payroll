@@ -61,18 +61,20 @@ class PayrollRun(models.Model):
         if self.state in ('approved', 'paid'):
             ledger = self.tt_ledger_state
             if ledger == 'draft':
-                return _('Review Journal Entry'), _('Accountant')
+                return _('Review Journal Entry'), 'account.group_account_user'
             if ledger == 'posted':
-                return _('Register Wage Payment'), _('Accountant')
+                return _('Register Wage Payment'), 'account.group_account_user'
             if ledger == 'registered':
-                return _('Reconcile Wage Payment'), _('Accountant')
-            if ledger in ('review', 'reversed') or (ledger == 'none' and self.state == 'approved'):
-                return _('Review Payroll Accounting'), _('Accountant')
+                return _('Reconcile Wage Payment'), 'account.group_account_user'
+            if ledger == 'reversed' or (ledger == 'none' and self.state == 'approved'):
+                return _('Review Payroll Accounting'), 'account.group_account_manager'
+            if ledger == 'review':
+                return _('Review Payroll Accounting'), 'account.group_account_user'
             if self.state == 'paid' and ledger == 'settled':
                 if self.tt_remit_due:
-                    return _('Register Remittance'), _('Accountant')
+                    return _('Register Remittance'), 'account.group_account_user'
                 if self.tt_remit_pending_bank:
-                    return _('Reconcile Remittance'), _('Accountant')
+                    return _('Reconcile Remittance'), 'account.group_account_user'
         return super()._workflow_step()
 
     def _tt_pending_bank_payments(self, lines):

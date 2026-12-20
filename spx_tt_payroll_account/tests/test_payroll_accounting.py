@@ -236,10 +236,14 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         line.with_user(reviewer).action_mark_reviewed()
         run.with_user(clerk).action_submit_for_review()
         self.assertEqual(run.next_owner, 'Payroll Manager')
+        self.assertFalse(run.with_user(clerk).can_take_next_step)
+        self.assertFalse(run.with_user(reviewer).can_take_next_step)
         with self.assertRaises(UserError):
             run.with_user(reviewer).action_approve()
         run.action_approve()
         self.assertEqual(run.next_owner, 'Accountant')
+        self.assertTrue(run.with_user(finance).can_take_next_step)
+        self.assertFalse(run.with_user(clerk).can_take_next_step)
         run.tt_entry_ids.with_user(finance).action_post()
         def pay_and_match(action):
             journal = self.company_data['default_journal_bank']
