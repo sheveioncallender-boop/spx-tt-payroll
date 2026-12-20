@@ -30,6 +30,8 @@ class TTPayrollDashboard(models.TransientModel):
         readonly=True,
     )
     has_current_run = fields.Boolean(compute="_compute_dashboard")
+    next_step = fields.Char(related="payroll_run_id.next_step")
+    next_owner = fields.Char(related="payroll_run_id.next_owner")
     run_name = fields.Char(compute="_compute_dashboard")
     run_period = fields.Char(compute="_compute_dashboard")
     run_pay_date = fields.Date(compute="_compute_dashboard")
@@ -426,14 +428,8 @@ class TTPayrollDashboard(models.TransientModel):
                 dashboard.payslip_ready_count = len(payable_lines)
                 dashboard.payslip_pending_count = 0
             else:
-                dashboard.payslip_ready_count = len(
-                    payable_lines.filtered(
-                        lambda line: line.display_status in ("ready", "reviewed")
-                    )
-                )
-                dashboard.payslip_pending_count = (
-                    len(payable_lines) - dashboard.payslip_ready_count
-                )
+                dashboard.payslip_ready_count = 0
+                dashboard.payslip_pending_count = len(payable_lines)
             dashboard.payslip_progress = round(
                 dashboard.payslip_ready_count * 100.0 / denominator, 1
             ) if payable_lines else 0.0
@@ -697,14 +693,12 @@ class TTPayrollDashboard(models.TransientModel):
         return self._run_employee_action([
             ("review_state", "not in", ["on_hold", "excluded"]),
             ("run_state", "not in", ["approved", "paid"]),
-            ("display_status", "not in", ["ready", "reviewed"]),
         ], _("Payslips Pending Review"))
 
     def action_open_ready_payslips(self):
         return self._run_employee_action([
             ("review_state", "not in", ["on_hold", "excluded"]),
-            "|", ("run_state", "in", ["approved", "paid"]),
-            ("display_status", "in", ["ready", "reviewed"]),
+            ("run_state", "in", ["approved", "paid"]),
         ], _("Payslips Ready"))
 
     def action_open_missing_bank(self):

@@ -120,7 +120,8 @@ class TestCalculationFixes(TransactionCase):
         _, line = self.new_run()
         self.assertEqual(line.incomplete_attendance_count, 1)
         attendance.check_out = "2026-01-05 17:00:00"
-        line.action_refresh_attendance()
+        self.assertTrue(line.action_sync_sources())
+        self.assertFalse(line.action_sync_sources())
         self.assertEqual(line.incomplete_attendance_count, 0)
         self.assertGreater(line.actual_worked_hours, 0)
         self.assertFalse(line.attendance_confirmed)
@@ -334,11 +335,11 @@ class TestCalculationFixes(TransactionCase):
             return ready | pending
 
         self.assertEqual(check_cards(), line)
-        line.action_place_on_hold()
+        line.write({"review_state": "on_hold", "hold_reason": "QA decision"})
         self.assertFalse(check_cards())
         line.action_include()
         self.assertEqual(check_cards(), line)
-        line.action_exclude()
+        line.write({"review_state": "excluded", "hold_reason": "QA decision"})
         self.assertFalse(check_cards())
 
     def test_dashboard_compares_matching_payroll_scopes(self):
@@ -563,3 +564,21 @@ class TestCalculationFixes(TransactionCase):
             "date_start": "2026-01-05", "date_end": "2026-01-18", "payment_date": "2026-01-18"})
         entry = self.env["spx.tt.payroll.run.employee"].create({"run_id": second.id, "employee_id": self.employee.id})
         self.assertEqual(entry._find_nis_class(679.99)["name"], "II")
+
+    def test_hold_and_exclusion_dialogs_require_a_fresh_reason(self):
+        run, line = self.new_run()
+        for method, decision in ((line.action_place_on_hold, "on_hold"), (line.action_exclude, "excluded")):
+            action = method()
+            self.assertNotEqual(line.review_state, decision)
+            wizard = self.env[action["res_model"]].with_context(**action["context"]).create({"reason": "   "})
+            with self.assertRaises(UserError):
+                wizard.action_apply()
+            with self.assertRaises(UserError):
+                line.write({"review_state": decision})
+            wizard.reason = "Waiting for signed timesheet"
+            wizard.action_apply()
+            self.assertEqual(line.review_state, decision)
+            self.assertEqual(line.hold_reason, wizard.reason)
+            self.assertTrue(run.change_ids.filtered(lambda row: row.details.get("hold_reason") == wizard.reason))
+        line.action_include()
+        self.assertFalse(line.hold_reason)

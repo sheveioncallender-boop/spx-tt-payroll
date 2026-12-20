@@ -75,7 +75,7 @@ class TestPayrollComparison(HttpCase):
         run, line = self.full_pay()
         with self.assertRaises(UserError):
             self.wizard()._report_data()
-        line.action_place_on_hold()
+        line.write({"review_state": "on_hold", "hold_reason": "QA decision"})
         data = self.wizard(payroll_status='all')._report_data()
         self.assertEqual(data['counts'], [0, 0])
         self.assertEqual(data['omitted'][0]['period'], 'Previous')

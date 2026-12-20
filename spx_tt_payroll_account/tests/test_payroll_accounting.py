@@ -42,11 +42,14 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         wizard = self.env['account.payment.register'].with_context(**action['context']).create(vals)
         return wizard._create_payments()
 
-    def match_bank(self, payment):
+    def match_bank(self, payment, actor=None):
         bank = self.company_data['default_journal_bank']
         clearing = payment.move_id.line_ids.filtered(lambda l: l.account_id == payment.outstanding_account_id)
         foreign = payment.currency_id != self.env.company.currency_id
-        stmt = self.env['account.bank.statement.line'].create({
+        statements = self.env['account.bank.statement.line']
+        if actor:
+            statements = statements.with_user(actor)
+        stmt = statements.create({
             'journal_id': bank.id, 'date': '2026-01-31', 'payment_ref': 'QA transfer',
             'amount': sum(clearing.mapped('balance')), 'partner_id': payment.partner_id.id,
             'foreign_currency_id': payment.currency_id.id if foreign else False,
@@ -74,11 +77,16 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         due = employee.total_deductions + employee.employer_contribution_total
         self.assertAlmostEqual(run.tt_remit_due, due)
         self.assertEqual(run.tt_ledger_state, 'posted')
+        self.assertEqual(run.action_tt_pay_wages()['context']['default_payment_date'], run.payment_date)
         first = self.register(run.action_tt_pay_wages(), 100)
+        self.assertAlmostEqual(run.tt_wages_bank, 100)
         self.assertAlmostEqual(run.tt_wages_due, employee.net_pay - 100)
         self.match_bank(first)
+        self.assertAlmostEqual(run.tt_wages_bank, 0)
         last = self.register(run.action_tt_pay_wages())
         self.assertEqual(run.tt_ledger_state, 'registered')
+        self.assertAlmostEqual(run.tt_wages_bank, employee.net_pay - 100)
+        self.assertAlmostEqual(run.tt_wages_due, 0)
         with self.assertRaises(UserError):
             run.action_mark_paid()
         self.match_bank(last)
@@ -90,8 +98,10 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
             run.action_tt_pay_wages()
         remittances = self.register(run.action_tt_remit())
         self.assertAlmostEqual(sum(remittances.mapped('amount')), due)
+        self.assertAlmostEqual(run.tt_remit_bank, due)
         for payment in remittances:
             self.match_bank(payment)
+        self.assertAlmostEqual(run.tt_remit_bank, 0)
         self.assertAlmostEqual(run.tt_remit_due, 0)
         self.assertEqual(run.tt_payment_count, len(first | last | remittances))
 
@@ -202,3 +212,47 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         self.assertEqual(run.action_tt_payments()['res_id'], pay.id)
         with self.assertRaisesRegex(UserError, 'existing payment'):
             run.action_tt_pay_wages()
+
+    def test_clerk_reviewer_manager_and_accountant_handoffs(self):
+        from odoo.tests.common import new_test_user
+        from odoo.exceptions import AccessError
+
+        def user(login, groups):
+            return new_test_user(self.env, login=login, groups=groups, company_id=self.env.company.id,
+                                 company_ids=[Command.set(self.env.company.ids)])
+
+        clerk = user('payroll_flow_clerk', 'spx_tt_payroll.group_tt_payroll_officer')
+        reviewer = user('payroll_flow_reviewer', 'spx_tt_payroll.group_tt_payroll_reviewer')
+        finance = user('payroll_flow_accountant', 'spx_tt_payroll.group_tt_payroll_user,account.group_account_user')
+        run, line = self.new_run()
+        self.env['spx.tt.payroll.hours.adjustment.wizard'].with_user(clerk).create({
+            'run_employee_id': line.id, 'adjustment_hours': line.scheduled_hours,
+            'reason': 'QA payroll attendance verification',
+        }).action_apply_adjustment()
+        line.with_user(clerk).action_confirm_attendance()
+        run.with_user(clerk).action_calculate()
+        with self.assertRaises(AccessError):
+            line.with_user(clerk).action_mark_reviewed()
+        line.with_user(reviewer).action_mark_reviewed()
+        run.with_user(clerk).action_submit_for_review()
+        self.assertEqual(run.next_owner, 'Payroll Manager')
+        with self.assertRaises(UserError):
+            run.with_user(reviewer).action_approve()
+        run.action_approve()
+        self.assertEqual(run.next_owner, 'Accountant')
+        run.tt_entry_ids.with_user(finance).action_post()
+        def pay_and_match(action):
+            journal = self.company_data['default_journal_bank']
+            wizard = self.env['account.payment.register'].with_user(finance).with_context(**action['context']).create({
+                'journal_id': journal.id, 'payment_method_line_id': self.outbound_payment_method_line.id})
+            payments = wizard._create_payments()
+            for payment in payments:
+                self.match_bank(payment, actor=finance)
+
+        pay_and_match(run.with_user(finance).action_tt_pay_wages())
+        self.assertEqual(run.tt_ledger_state, 'settled')
+        self.assertEqual(run.next_owner, 'Payroll Manager')
+        run.action_mark_paid()
+        pay_and_match(run.with_user(finance).action_tt_remit())
+        self.assertFalse(any((run.tt_wages_due, run.tt_wages_bank, run.tt_remit_due, run.tt_remit_bank)))
+        self.assertEqual(run.next_step, 'Payroll Complete')

@@ -50,6 +50,8 @@
                 <page string="Accounting" name="tt_accounting" invisible="state not in ('approved', 'paid')">
                     <group><group><field name="tt_ledger_state"/>
                         <field name="tt_wages_due" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/>
+                        <field name="tt_wages_bank" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/>
+                        <field name="tt_remit_bank" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/>
                         <field name="tt_remit_due" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/></group></group>
                     <p invisible="tt_ledger_state != 'draft'">Open Journal Entries to review and post payroll in Accounting.</p>
                     <p invisible="tt_ledger_state != 'registered'">Match the wage payment to its bank transaction in Accounting.</p>

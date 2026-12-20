@@ -922,6 +922,7 @@ class TTPayrollRunEmployee(models.Model):
             "nis_exempt": employee.tt_nis_exempt,
             "health_surcharge_exempt": employee.tt_health_surcharge_exempt,
             "review_state": "on_hold" if employee.tt_payroll_status == "on_hold" else "pending",
+            "hold_reason": _("Employee is on hold in payroll setup.") if employee.tt_payroll_status == "on_hold" else False,
         }
 
     @api.onchange("employee_id", "run_id")
@@ -1235,9 +1236,9 @@ class TTPayrollRunEmployee(models.Model):
             add(
                 "attendance_not_loaded",
                 _("Attendance has not been pulled"),
-                _("Pull the employee's current Odoo Attendance and Time Off records for this payroll period."),
-                "refresh_attendance",
-                _("Pull Attendance & Time Off"),
+                _("Open the calculation to check the latest attendance and time off."),
+                "calculation",
+                _("Open Calculation"),
                 100,
             )
         else:
@@ -1701,72 +1702,76 @@ class TTPayrollRunEmployee(models.Model):
                 }
             )
 
-    def _pull_attendance_snapshot(self):
+    def _attendance_source(self):
+        self.ensure_one()
         Attendance = self.env["hr.attendance"]
+        tz, start_aware, end_aware, start_naive, end_naive = self._period_bounds()
+        calendar_hours, calendar_days = self._scheduled_hours_and_days(
+            start_aware, end_aware, tz
+        )
+        scheduled_hours = self._payroll_expected_hours(calendar_hours)
+        scheduled_days = (
+            scheduled_hours / self.normal_hours_per_day
+            if self.normal_hours_per_day
+            else calendar_days
+        )
+        attendances = Attendance.search(
+            [
+                ("employee_id", "=", self.employee_id.id),
+                ("check_in", "<", end_naive),
+                "|",
+                ("check_out", "=", False),
+                ("check_out", ">", start_naive),
+            ],
+            order="check_in",
+        )
+        completed = attendances.filtered("check_out")
+        time_off = self._collect_time_off_snapshot(
+            start_naive,
+            end_naive,
+            start_aware,
+            end_aware,
+            completed,
+        )
+        paid_leave = time_off["paid"]
+        unpaid_leave = time_off["unpaid"]
+        actual_worked, regular_hours, approved_overtime, pending_overtime = self._attendance_payroll_hours(
+            completed, start_naive, end_naive, time_off
+        )
+        public_holiday = self._global_public_holiday_hours(
+            start_aware, end_aware
+        )
+
+        incomplete_count = len(attendances - completed)
+        values = {
+            "scheduled_days": scheduled_days,
+            "scheduled_hours": scheduled_hours,
+            "attendance_record_count": len(attendances),
+            "incomplete_attendance_count": incomplete_count,
+            "actual_worked_hours": actual_worked,
+            "regular_hours": regular_hours,
+            "overtime_hours": approved_overtime,
+            "pending_overtime_hours": pending_overtime,
+            "public_holiday_hours": public_holiday,
+            "paid_leave_hours": paid_leave,
+            "unpaid_leave_hours": unpaid_leave,
+            "approved_time_off_count": time_off["approved_count"],
+            "pending_time_off_count": time_off["pending_count"],
+            "pending_time_off_hours": time_off["pending_hours"],
+            "time_off_attendance_overlap_hours": time_off["attendance_overlap"],
+        }
+        return values, time_off["snapshot_values"]
+
+    def _pull_attendance_snapshot(self):
         for line in self:
             if not line.run_id.date_start or not line.run_id.date_end:
                 continue
-            tz, start_aware, end_aware, start_naive, end_naive = line._period_bounds()
-            calendar_hours, calendar_days = line._scheduled_hours_and_days(
-                start_aware, end_aware, tz
-            )
-            scheduled_hours = line._payroll_expected_hours(calendar_hours)
-            scheduled_days = (
-                scheduled_hours / line.normal_hours_per_day
-                if line.normal_hours_per_day
-                else calendar_days
-            )
-            attendances = Attendance.search(
-                [
-                    ("employee_id", "=", line.employee_id.id),
-                    ("check_in", "<", end_naive),
-                    "|",
-                    ("check_out", "=", False),
-                    ("check_out", ">", start_naive),
-                ],
-                order="check_in",
-            )
-            completed = attendances.filtered("check_out")
-            time_off = line._collect_time_off_snapshot(
-                start_naive,
-                end_naive,
-                start_aware,
-                end_aware,
-                completed,
-            )
-            paid_leave = time_off["paid"]
-            unpaid_leave = time_off["unpaid"]
-            actual_worked, regular_hours, approved_overtime, pending_overtime = line._attendance_payroll_hours(
-                completed, start_naive, end_naive, time_off
-            )
-            public_holiday = line._global_public_holiday_hours(
-                start_aware, end_aware
-            )
-
-            incomplete_count = len(attendances - completed)
-            values = {
-                "scheduled_days": scheduled_days,
-                "scheduled_hours": scheduled_hours,
-                "attendance_record_count": len(attendances),
-                "incomplete_attendance_count": incomplete_count,
-                "actual_worked_hours": actual_worked,
-                "regular_hours": regular_hours,
-                "overtime_hours": approved_overtime,
-                "pending_overtime_hours": pending_overtime,
-                "public_holiday_hours": public_holiday,
-                "paid_leave_hours": paid_leave,
-                "unpaid_leave_hours": unpaid_leave,
-                "approved_time_off_count": time_off["approved_count"],
-                "pending_time_off_count": time_off["pending_count"],
-                "pending_time_off_hours": time_off["pending_hours"],
-                "time_off_attendance_overlap_hours": time_off["attendance_overlap"],
-                "attendance_loaded_at": fields.Datetime.now(),
-                "attendance_confirmed": False,
-            }
+            values, rows = line._attendance_source()
+            values.update(attendance_loaded_at=fields.Datetime.now(), attendance_confirmed=False)
             line.time_off_snapshot_ids.sudo().with_context(tt_payroll_internal_write=INTERNAL).unlink()
-            if time_off["snapshot_values"]:
+            if rows:
                 self.env["spx.tt.payroll.time.off.snapshot"].sudo().with_context(tt_payroll_internal_write=INTERNAL).create(
-                    time_off["snapshot_values"]
+                    rows
                 )
             super(TTPayrollRunEmployee, line.with_context(tt_payroll_internal_write=INTERNAL)).write(values)
             line._recalculate_payable_hours()
@@ -1867,6 +1872,27 @@ class TTPayrollRunEmployee(models.Model):
             "sequence": 20,
         }
 
+    def _eligible_recurring_items(self):
+        self.ensure_one()
+        attendance_wage_codes = {
+            "BASIC",
+            "REGULAR_HOURS",
+            "OT150",
+            "OT200",
+            "PUBLIC_HOLIDAY",
+        }
+        return self.employee_id.tt_recurring_pay_item_ids.filtered(
+            lambda item: item.active
+            and item.auto_include
+            and item.pay_item_id.code not in attendance_wage_codes
+            and (not item.start_date or item.start_date <= self.run_id.date_end)
+            and (not item.end_date or item.end_date >= self.run_id.date_start)
+            and (
+                not item.pay_frequency_ids
+                or self.run_id.pay_frequency_id in item.pay_frequency_ids
+            )
+        )
+
     def _prepare_recurring_item_values(self, recurring_item, primary_amount):
         pay_item = recurring_item.pay_item_id
         return {
@@ -1910,7 +1936,7 @@ class TTPayrollRunEmployee(models.Model):
             "nis_applicable": False,
             "statutory_code": pay_item.statutory_code,
             "show_on_payslip": pay_item.category != "employer",
-            "note": _("Automatic statutory line. Select Recalculate Pay whenever earnings or attendance changes."),
+            "note": _("Calculated automatically from payroll earnings and attendance."),
             "sequence": pay_item.sequence,
         }
 
@@ -1944,24 +1970,7 @@ class TTPayrollRunEmployee(models.Model):
             ):
                 values_list.append(line._prepare_overtime_item_values())
 
-            attendance_wage_codes = {
-                "BASIC",
-                "REGULAR_HOURS",
-                "OT150",
-                "OT200",
-                "PUBLIC_HOLIDAY",
-            }
-            recurring_items = line.employee_id.tt_recurring_pay_item_ids.filtered(
-                lambda item: item.active
-                and item.auto_include
-                and item.pay_item_id.code not in attendance_wage_codes
-                and (not item.start_date or item.start_date <= line.run_id.date_end)
-                and (not item.end_date or item.end_date >= line.run_id.date_start)
-                and (
-                    not item.pay_frequency_ids
-                    or line.run_id.pay_frequency_id in item.pay_frequency_ids
-                )
-            )
+            recurring_items = line._eligible_recurring_items()
             existing_recurring_keys = {
                 item.employee_pay_item_id.id
                 for item in line.item_line_ids.filtered(
@@ -2198,6 +2207,8 @@ class TTPayrollRunEmployee(models.Model):
         self._check_editable()
         for line in self:
             snapshot = line._employee_snapshot_values(line.employee_id, line.run_id)
+            snapshot.pop("review_state")
+            snapshot.pop("hold_reason")
             line.with_context(tt_payroll_internal_write=INTERNAL).write(snapshot)
             line._pull_attendance_snapshot()
             line.item_line_ids.filtered(
@@ -2218,18 +2229,24 @@ class TTPayrollRunEmployee(models.Model):
 
     def action_place_on_hold(self):
         self._check_editable()
-        self.write({"review_state": "on_hold"})
-        return True
+        return self._decision_dialog("on_hold")
 
     def action_include(self):
         self._check_editable()
-        self.write({"review_state": "pending"})
+        self.write({"review_state": "pending", "hold_reason": False})
         return True
 
     def action_exclude(self):
         self._check_editable()
-        self.write({"review_state": "excluded"})
-        return True
+        return self._decision_dialog("excluded")
+
+    def _decision_dialog(self, decision):
+        self.ensure_one()
+        self.check_access("write")
+        return {"type": "ir.actions.act_window", "res_model": "spx.tt.payroll.employee.decision",
+                "name": _("Place on Hold") if decision == "on_hold" else _("Exclude from Run"),
+                "views": [(False, "form")], "target": "new",
+                "context": {"default_line_id": self.id, "default_decision": decision}}
 
     def action_remove_from_run(self):
         self._check_editable()

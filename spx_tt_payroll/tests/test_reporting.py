@@ -65,9 +65,9 @@ class TestPayrollReporting(HttpCase):
     def test_held_excluded_outside_totals(self):
         _, original = self.full_pay()
         run, held = self.full_pay()
-        held.action_place_on_hold()
+        held.write({"review_state": "on_hold", "hold_reason": "QA decision"})
         _, excluded = self.full_pay()
-        excluded.write({'review_state': 'excluded'})
+        excluded.write({'review_state': 'excluded', 'hold_reason': 'QA exclusion'})
         data = self.wizard(payroll_status='all')._report_data()
         self.assertEqual(data['totals']['gross'], original.gross_pay)
         self.assertEqual(data['totals']['calculations'], 1)
@@ -296,3 +296,16 @@ class TestPayrollReporting(HttpCase):
         initial = self.env['spx.tt.payroll.reporting'].browse(start['id'])
         self.assertEqual(initial.report_kind, 'summary')
         self.assertEqual(initial.company_id, self.env.company)
+
+    def test_workspace_restores_register_after_annual_and_passes_td4_year(self):
+        wizard = self.wizard(payroll_status="all")
+        wizard.write({"report_kind": "register", "date_from": "2027-02-01", "date_to": "2027-02-28"})
+        def switch(report, kind):
+            return report.browse(report.workspace_render([], kind=kind)["id"])
+        annual = switch(wizard, "annual")
+        action = annual.action_td4_returns()
+        self.assertEqual(action["context"]["default_income_year"], 2027)
+        self.assertEqual(action["context"]["default_company_id"], wizard.company_id.id)
+        restored = switch(annual, "register")
+        self.assertEqual((restored.date_from, restored.date_to, restored.payroll_status, restored.run_ids),
+                         (wizard.date_from, wizard.date_to, wizard.payroll_status, wizard.run_ids))

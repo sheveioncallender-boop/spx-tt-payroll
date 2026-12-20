@@ -66,7 +66,7 @@
         <field name="name">spx.tt.payroll.run.form</field>
         <field name="model">spx.tt.payroll.run</field>
         <field name="arch" type="xml">
-            <form string="Payroll Run" class="o_tt_payroll_run_form">
+            <form js_class="tt_payroll_live_form" string="Payroll Run" class="o_tt_payroll_run_form">
                 <header>
                     <field name="is_off_cycle" invisible="1"/>
                     <field name="guided_run" invisible="1"/>
@@ -158,7 +158,9 @@
                     <p class="text-muted" invisible="state != 'calculated' or not pending_reviews">
                         <field name="pending_reviews" class="oe_inline"/> awaiting payroll review.
                     </p>
-                    <p class="text-muted" invisible="state != 'under_review'">Ready for payroll manager approval.</p>
+                    <div class="text-muted mb-2" invisible="not next_owner">
+                        <field name="next_owner" class="oe_inline" readonly="1"/> · <field name="next_step" class="oe_inline" readonly="1"/>
+                    </div>
                     <notebook>
                         <page string="Employees" name="employees">
                             <field name="preview_employee_ids" invisible="is_off_cycle or state != 'draft' or employee_count" readonly="1">
@@ -244,7 +246,7 @@
                         </page>
                         <page string="Actions" name="run_actions" invisible="not id">
                             <group>
-                                <button name="action_refresh_attendance" type="object" string="Refresh Attendance and Time Off" invisible="is_off_cycle or state not in ['attendance_review', 'calculated'] or not employee_count" groups="spx_tt_payroll.group_tt_payroll_officer" confirm="Refresh clockings and time off? Attendance and employee reviews will need confirming again."/>
+
                                 <button name="action_generate_payroll" type="object" string="Load Additional Eligible Employees" invisible="state != 'attendance_review'" groups="spx_tt_payroll.group_tt_payroll_officer"/>
                                 <button name="action_clear_employees" type="object" string="Clear Employees" invisible="state not in ['draft', 'attendance_review'] or not employee_count" confirm="Remove all employee calculations from this draft?" groups="spx_tt_payroll.group_tt_payroll_officer"/>
                                 <button name="action_print_payslips" type="object" string="Print Payslips" invisible="not employee_count" groups="spx_tt_payroll.group_tt_payroll_officer"/>
@@ -331,7 +333,7 @@
         <field name="name">spx.tt.payroll.run.employee.form</field>
         <field name="model">spx.tt.payroll.run.employee</field>
         <field name="arch" type="xml">
-            <form string="Employee Payroll Calculation" class="o_tt_payroll_employee_form o_tt_payroll_calculation_form">
+            <form js_class="tt_payroll_live_form" string="Employee Payroll Calculation" class="o_tt_payroll_employee_form o_tt_payroll_calculation_form">
                 <header>
                     <field name="is_off_cycle" invisible="1"/>
                     <button name="action_mark_reviewed" type="object" string="Mark Reviewed" class="btn-primary"
@@ -349,12 +351,8 @@
                     <button name="action_open_hours_adjustment_wizard" type="object" string="Adjust Payable Hours" class="btn-primary"
                             invisible="is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_refresh_attendance" type="object" string="Refresh Attendance &amp; Time Off" help="Pull the latest native Odoo clockings and approved Time Off. Pay is recalculated and attendance confirmation and employee review must be completed again."
-                            invisible="is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
-                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_recalculate_earnings" type="object" string="Recalculate Pay"
-                            invisible="run_state in ['approved', 'paid', 'cancelled']"
-                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
+
+
                     <button name="action_confirm_supplement" type="object" string="Confirm Additional Payment" class="btn-primary"
                             invisible="not is_off_cycle or attendance_confirmed or run_state in ['approved', 'paid', 'cancelled']"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
@@ -362,14 +360,8 @@
                             class="btn-primary"
                             invisible="is_off_cycle or attendance_confirmed or run_state in ['approved', 'paid', 'cancelled']"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_refresh_from_employee" type="object" string="Refresh Employee Profile"
-                            invisible="is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
-                            confirm="Update this payroll with the employee's current pay details, attendance, Time Off, and recurring items? Manual entries will be kept. Taxes and contributions will be recalculated, and attendance and employee review will need to be confirmed again."
-                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_refresh_from_employee" type="object" string="Refresh Employee Details"
-                            invisible="not is_off_cycle or run_state in ['approved', 'paid', 'cancelled']"
-                            confirm="Update the employee's bank and statutory details for this additional payment? Check and confirm the payment again afterwards."
-                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
+
+
                     <button name="action_print_payslip" type="object" string="Print Payslip" icon="fa-print"
                             groups="spx_tt_payroll.group_tt_payroll_user"/>
                     <field name="display_status" widget="statusbar"
@@ -708,7 +700,7 @@
                                     <field name="issue_summary" nolabel="1" colspan="2" readonly="1"/>
                                 </group>
                                 <group string="Hold or Exclusion">
-                                    <field name="hold_reason"/>
+                                    <field name="hold_reason" readonly="1"/>
                                 </group>
                             </group>
                             <group string="Payroll Note">

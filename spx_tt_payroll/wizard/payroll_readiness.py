@@ -13,15 +13,15 @@ class TTPayrollReadiness(models.TransientModel):
         default=lambda self: self.env.company,
         readonly=True,
     )
-    employee_total = fields.Integer(readonly=True)
-    ready_count = fields.Integer(readonly=True)
-    incomplete_count = fields.Integer(readonly=True)
-    missing_frequency_count = fields.Integer(readonly=True)
-    missing_pay_count = fields.Integer(readonly=True)
-    missing_bir_count = fields.Integer(readonly=True)
-    missing_nis_count = fields.Integer(readonly=True)
-    missing_schedule_count = fields.Integer(readonly=True)
-    missing_bank_count = fields.Integer(readonly=True)
+    employee_total = fields.Integer(compute="_compute_counts")
+    ready_count = fields.Integer(compute="_compute_counts")
+    incomplete_count = fields.Integer(compute="_compute_counts")
+    missing_frequency_count = fields.Integer(compute="_compute_counts")
+    missing_pay_count = fields.Integer(compute="_compute_counts")
+    missing_bir_count = fields.Integer(compute="_compute_counts")
+    missing_nis_count = fields.Integer(compute="_compute_counts")
+    missing_schedule_count = fields.Integer(compute="_compute_counts")
+    missing_bank_count = fields.Integer(compute="_compute_counts")
 
     @api.model
     def action_open_readiness(self):
@@ -33,12 +33,13 @@ class TTPayrollReadiness(models.TransientModel):
         action["res_id"] = wizard.id
         return action
 
-    @api.model
-    def default_get(self, field_list):
-        values = super().default_get(field_list)
-        company = self.env.company
-        values.update(self._get_readiness_values(company))
-        return values
+    @api.depends("company_id")
+    def _compute_counts(self):
+        for checklist in self:
+            values = checklist._get_readiness_values(checklist.company_id)
+            for name, value in values.items():
+                if name not in ("name", "company_id"):
+                    checklist[name] = value
 
     def _employees(self):
         self.ensure_one()
@@ -167,7 +168,7 @@ class TTPayrollReadiness(models.TransientModel):
 
     def action_refresh(self):
         self.ensure_one()
-        self.write(self._get_readiness_values(self.company_id))
+        self.invalidate_recordset()
         return {
             "type": "ir.actions.act_window",
             "name": "Payroll Checklist",

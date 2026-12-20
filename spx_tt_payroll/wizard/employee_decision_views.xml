@@ -1,0 +1,21 @@
+<odoo>
+    <record id="employee_decision_form" model="ir.ui.view">
+        <field name="name">Payroll employee decision</field>
+        <field name="model">spx.tt.payroll.employee.decision</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="line_id" invisible="1" force_save="1"/>
+                    <field name="decision" invisible="1" force_save="1"/>
+                    <field name="employee_id"/>
+                    <field name="reason" default_focus="1" placeholder="Explain why this employee is being held or excluded."/>
+                </group>
+                <footer>
+                    <button name="action_apply" type="object" string="Place on Hold" class="btn-primary" invisible="decision != 'on_hold'"/>
+                    <button name="action_apply" type="object" string="Exclude from Run" class="btn-primary" invisible="decision != 'excluded'"/>
+                    <button special="cancel" string="Cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

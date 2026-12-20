@@ -112,7 +112,7 @@ class TestEarningsHistory(HttpCase):
             self.wizard()._report_data()
         draft = self.wizard(payroll_status='all')._report_data()
         self.assertTrue(draft['is_draft'])
-        line.action_place_on_hold()
+        line.write({"review_state": "on_hold", "hold_reason": "QA decision"})
         held = self.wizard(payroll_status='all')._report_data()
         self.assertEqual(held['employees'], [])
         self.assertEqual(held['totals']['gross'], 0)

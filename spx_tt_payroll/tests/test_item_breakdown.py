@@ -76,7 +76,7 @@ class TestItemBreakdown(HttpCase):
 
     def test_held_cancelled_access_and_cached_output(self):
         run, line = self.new_run()
-        line.action_place_on_hold()
+        line.write({"review_state": "on_hold", "hold_reason": "QA decision"})
         wizard = self.report(payroll_status='all')
         data = wizard._report_data()
         self.assertEqual((data['details'], data['checks'], data['section_totals']['item_deductions']), ([], [], 0))

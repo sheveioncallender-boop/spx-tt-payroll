@@ -179,6 +179,12 @@ class PayrollEmployeeIntegrity(models.Model):
     locked_summary = fields.Json(readonly=True, copy=False)
     locked_identity = fields.Json(readonly=True, copy=False)
 
+    @api.constrains("review_state", "hold_reason")
+    def _check_decision_reason(self):
+        for line in self:
+            if line.review_state in ("on_hold", "excluded") and not (line.hold_reason or "").strip():
+                raise UserError(_("Enter a reason to hold or exclude this employee."))
+
     def _approval_identity(self):
         """Extend approval snapshots without changing open payslip rendering."""
         return self._payslip_identity()
@@ -229,6 +235,11 @@ class PayrollEmployeeIntegrity(models.Model):
 
     def write(self, vals):
         self.run_id._assert_open()
+        if vals.get("review_state") in ("on_hold", "excluded"):
+            if not self.env.user.has_group("spx_tt_payroll.group_tt_payroll_officer"):
+                raise UserError(_("Only a Payroll Officer can hold or exclude an employee."))
+            if not (vals.get("hold_reason") or "").strip():
+                raise UserError(_("Enter a reason for this decision."))
         if not workflow(self):
             if set(vals) & {"locked_summary", "locked_identity", "gross_pay", "net_pay", "total_deductions", "employer_contribution_total", "taxable_earnings", "nis_insurable_earnings"}:
                 raise UserError(_("Payroll totals and saved payslip values are calculated automatically."))

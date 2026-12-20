@@ -12,6 +12,8 @@ class PayrollReportWorkspace(models.TransientModel):
 
     search_domain = fields.Json(copy=False)
     search_caption = fields.Char(copy=False)
+    # The last displayed immutable wizard for each report in this workspace.
+    report_scopes = fields.Json(copy=False)
 
     @api.constrains("search_domain")
     def _check_search_domain(self):
@@ -59,7 +61,18 @@ class PayrollReportWorkspace(models.TransientModel):
         kinds = dict(self._fields["report_kind"]._description_selection(self.env))
         if kind and kind not in kinds:
             raise UserError(_("Choose a payroll report."))
-        values = self._convert_to_write({name: self[name] for name in REPORT_FILTERS})
+        history = dict(self.report_scopes or {})
+        history[self.report_kind] = self.id
+        source = self
+        if kind and kind in history:
+            previous = self.browse(history[kind]).exists()
+            if previous:
+                previous.check_access("read")
+                if previous.company_id == self.company_id and previous.report_kind == kind:
+                    source = previous
+                    kind = False
+        values = source._convert_to_write({name: source[name] for name in REPORT_FILTERS})
+        values["report_scopes"] = history
         values.update(search_domain=domain or [], search_caption=caption if domain else False)
         if kind:
             values["report_kind"] = kind

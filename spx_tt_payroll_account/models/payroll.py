@@ -12,8 +12,8 @@ class PayrollRun(models.Model):
     tt_entry_ids = fields.One2many('account.move', 'tt_payroll_run_id', string='Journal Entries')
     tt_entry_count = fields.Integer(compute='_compute_accounting', compute_sudo=True)
     tt_payment_count = fields.Integer(compute='_compute_accounting', compute_sudo=True)
-    tt_wages_due = fields.Monetary(string='Wages outstanding', compute='_compute_accounting', compute_sudo=True)
-    tt_remit_due = fields.Monetary(string='Remittances outstanding', compute='_compute_accounting', compute_sudo=True)
+    tt_wages_due = fields.Monetary(string='Wages to register', compute='_compute_accounting', compute_sudo=True)
+    tt_remit_due = fields.Monetary(string='Remittances to register', compute='_compute_accounting', compute_sudo=True)
     tt_ledger_state = fields.Selection([
         ('none', 'No entry'), ('legacy', 'Historical payroll'), ('zero', 'Zero payroll'), ('draft', 'Draft entry'),
         ('posted', 'Wages outstanding'), ('registered', 'Awaiting settlement'), ('settled', 'Wages settled'),
@@ -21,6 +21,58 @@ class PayrollRun(models.Model):
     ], string='Accounting status', compute='_compute_accounting', compute_sudo=True)
 
     tt_remit_pending_bank = fields.Boolean(compute='_compute_accounting', compute_sudo=True)
+
+    tt_wages_bank = fields.Monetary(string='Wages to bank-match', compute='_compute_accounting', compute_sudo=True)
+    tt_remit_bank = fields.Monetary(string='Remittances to bank-match', compute='_compute_accounting', compute_sudo=True)
+
+    def _tt_bank_amount(self, lines):
+        # Allocate a grouped payment to the payroll lines it actually settled.
+        # Count only statement matches; a manual write-off cannot clear this counter.
+        allocated = defaultdict(float)
+        for line in lines:
+            for match in line.matched_debit_ids:
+                payment = match.debit_move_id.move_id.origin_payment_id
+                if payment and payment.journal_id.type == 'bank' and payment.state not in ('canceled', 'rejected'):
+                    allocated[payment] += match.credit_amount_currency
+            for match in line.matched_credit_ids:
+                payment = match.credit_move_id.move_id.origin_payment_id
+                if payment and payment.journal_id.type == 'bank' and payment.state not in ('canceled', 'rejected'):
+                    allocated[payment] += match.debit_amount_currency
+        amount = 0.0
+        for payment, share in allocated.items():
+            liquidity = payment._seek_for_lines()[0]
+            principal = sum(abs(line.amount_currency) for line in liquidity)
+            matched = 0.0
+            for line in liquidity:
+                matched += sum(match.credit_amount_currency for match in line.matched_debit_ids
+                               if match.debit_move_id.move_id.statement_line_id)
+                matched += sum(match.debit_amount_currency for match in line.matched_credit_ids
+                               if match.credit_move_id.move_id.statement_line_id)
+            fraction = min(1.0, matched / principal) if principal else 0.0
+            amount += share * (1.0 - fraction)
+        return self.currency_id.round(amount)
+
+    @api.depends('tt_ledger_state', 'tt_remit_due', 'tt_remit_pending_bank')
+    def _compute_next_step(self):
+        super()._compute_next_step()
+
+    def _workflow_step(self):
+        if self.state in ('approved', 'paid'):
+            ledger = self.tt_ledger_state
+            if ledger == 'draft':
+                return _('Review Journal Entry'), _('Accountant')
+            if ledger == 'posted':
+                return _('Register Wage Payment'), _('Accountant')
+            if ledger == 'registered':
+                return _('Reconcile Wage Payment'), _('Accountant')
+            if ledger in ('review', 'reversed') or (ledger == 'none' and self.state == 'approved'):
+                return _('Review Payroll Accounting'), _('Accountant')
+            if self.state == 'paid' and ledger == 'settled':
+                if self.tt_remit_due:
+                    return _('Register Remittance'), _('Accountant')
+                if self.tt_remit_pending_bank:
+                    return _('Reconcile Remittance'), _('Accountant')
+        return super()._workflow_step()
 
     def _tt_pending_bank_payments(self, lines):
         payments = self._tt_counterparts(lines).move_id.origin_payment_id | lines.tt_registered_payment_ids
@@ -50,6 +102,8 @@ class PayrollRun(models.Model):
         return lines.matched_debit_ids.debit_move_id | lines.matched_credit_ids.credit_move_id
 
     @api.depends('state', 'tt_entry_ids.state', 'tt_entry_ids.reversal_move_ids.state',
+                 'tt_entry_ids.line_ids.tt_registered_payment_ids.move_id.line_ids.amount_residual_currency',
+                 'tt_entry_ids.line_ids.matched_debit_ids.debit_move_id.move_id.origin_payment_id.move_id.line_ids.amount_residual_currency',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.state',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.is_reconciled',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.is_matched',
@@ -62,6 +116,8 @@ class PayrollRun(models.Model):
             move = run._tt_latest_entry()
             wages = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
             remit = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit')
+            run.tt_wages_bank = run._tt_bank_amount(wages) if move.state == 'posted' else 0
+            run.tt_remit_bank = run._tt_bank_amount(remit) if move.state == 'posted' else 0
             run.tt_remit_pending_bank = bool(run._tt_pending_bank_payments(remit))
             run.tt_entry_count = len(run.tt_entry_ids)
             run.tt_payment_count = len(run._tt_counterparts(wages | remit).move_id.origin_payment_id | (wages | remit).tt_registered_payment_ids)
@@ -176,7 +232,7 @@ class PayrollRun(models.Model):
 
     def action_approve(self):
         result = super().action_approve()
-        for run in self:
+        for run in self.filtered(lambda item: item.state == 'approved'):
             # Approval and its draft entry commit together. Finance posts the entry separately.
             run.sudo().with_company(run.company_id)._tt_prepare_accrual()
         return result
@@ -236,7 +292,10 @@ class PayrollRun(models.Model):
             raise UserError(_('There are no outstanding amounts to pay.'))
         if lines._tt_has_unapplied_payment():
             raise UserError(_('Open Payments and match or cancel the existing payment before creating another.'))
-        return lines.action_register_payment()
+        action = lines.action_register_payment()
+        if role == 'net':
+            action['context'] = dict(action['context'], default_payment_date=self.payment_date)
+        return action
 
     def action_tt_pay_wages(self):
         return self._tt_settle('net')

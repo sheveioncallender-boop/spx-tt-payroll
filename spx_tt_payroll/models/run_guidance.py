@@ -23,6 +23,36 @@ class PayrollRun(models.Model):
             run.pending_attendance = len(payable.filtered(lambda l: not l.attendance_confirmed))
             run.pending_reviews = len(payable.filtered(lambda l: l.review_state != "reviewed")) if run.company_id.tt_payroll_require_review else 0
 
+    next_step = fields.Char(compute="_compute_next_step")
+    next_owner = fields.Char(compute="_compute_next_step")
+
+    def _workflow_step(self):
+        self.ensure_one()
+        if self.state == "draft":
+            if self.existing_run_url:
+                return _("Open Existing Run"), _("Payroll Clerk")
+            if self.is_off_cycle and self.employee_count:
+                return _("Calculate Payroll"), _("Payroll Clerk")
+            return _("Generate Payroll"), _("Payroll Clerk")
+        if self.state == "attendance_review":
+            if self.pending_attendance and not self.is_off_cycle:
+                return _("Confirm Attendance"), _("Payroll Clerk")
+            return _("Calculate Payroll"), _("Payroll Clerk")
+        if self.state == "calculated":
+            if self.pending_reviews:
+                return _("Review Calculations"), _("Payroll Reviewer")
+            return _("Submit for Review"), _("Payroll Clerk")
+        if self.state == "under_review":
+            return _("Approve Payroll"), _("Payroll Manager")
+        if self.state == "approved":
+            return _("Mark Paid"), _("Payroll Manager")
+        return (_("Payroll Complete") if self.state == "paid" else _("Cancelled")), False
+
+    @api.depends("state", "pending_attendance", "pending_reviews", "existing_run_url", "employee_count", "is_off_cycle")
+    def _compute_next_step(self):
+        for run in self:
+            run.next_step, run.next_owner = run._workflow_step()
+
     def _scope(self):
         return [("company_id", "=", self.company_id.id),
                 ("pay_frequency_id", "=", self.pay_frequency_id.id),

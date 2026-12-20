@@ -95,7 +95,7 @@ class TestAttendanceReconciliation(HttpCase):
 
     def test_no_data_omissions_and_access(self):
         run, line = self.new_run()
-        line.action_place_on_hold()
+        line.write({"review_state": "on_hold", "hold_reason": "QA decision"})
         wizard = self.report(payroll_status='all')
         data = wizard._report_data()
         self.assertEqual(data['rows'], [])

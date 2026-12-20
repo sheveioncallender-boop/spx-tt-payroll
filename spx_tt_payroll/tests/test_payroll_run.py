@@ -274,7 +274,7 @@ class TestTTPayrollRun(TransactionCase):
         line = run.employee_line_ids.filtered(
             lambda record: record.employee_id == self.employee
         )
-        line.action_place_on_hold()
+        line.write({"review_state": "on_hold", "hold_reason": "QA decision"})
         self.assertEqual(run.net_pay, 0.0)
         self.assertEqual(run.held_count, 1)
 
