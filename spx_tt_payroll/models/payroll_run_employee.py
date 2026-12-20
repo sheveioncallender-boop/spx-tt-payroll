@@ -1006,7 +1006,7 @@ class TTPayrollRunEmployee(models.Model):
                 and row.employee_pay_item_id._is_loan() and not row.employee_pay_item_id.remaining_balance):
             add("loan_balance", _("Review the outstanding loan balance"),
                 _("Enter the outstanding balance on the employee deduction, or turn off Auto Add for a settled loan."),
-                "employee", _("Open Employee"), 15)
+                "employee_profile", _("Open Employee"), 15)
 
         payment_date = self.run_id.payment_date or self.run_id.date_end
         profile = self._get_statutory_profile()
@@ -1904,7 +1904,7 @@ class TTPayrollRunEmployee(models.Model):
 
     def _prepare_recurring_item_values(self, recurring_item, primary_amount):
         pay_item = recurring_item.pay_item_id
-        return {
+        values = {
             "run_employee_id": self.id,
             "pay_item_id": pay_item.id,
             "employee_pay_item_id": recurring_item.id,
@@ -1924,11 +1924,13 @@ class TTPayrollRunEmployee(models.Model):
             "statutory_code": pay_item.statutory_code,
             "reference": recurring_item.reference,
             "remaining_balance": recurring_item.remaining_balance,
-            "loan_opening_balance": recurring_item.remaining_balance if recurring_item._is_loan() else 0.0,
             "show_on_payslip": recurring_item.show_on_payslip,
             "note": recurring_item.note,
             "sequence": pay_item.sequence,
         }
+        if recurring_item._is_loan():
+            values["loan_opening_balance"] = recurring_item.remaining_balance
+        return values
 
     def _prepare_statutory_item_values(self, xmlid):
         self.ensure_one()

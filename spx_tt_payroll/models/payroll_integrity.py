@@ -356,6 +356,10 @@ class PayrollItemIntegrity(models.Model):
         self.run_id._assert_open()
         if "run_employee_id" in vals or "amount" in vals:
             raise UserError(_("Payroll items cannot be moved and totals cannot be overwritten."))
+        if not internal(self) and ("loan_opening_balance" in vals or (
+                {"source", "employee_pay_item_id", "pay_item_id"} & vals.keys() and
+                any(row.employee_pay_item_id and row.employee_pay_item_id._is_loan() for row in self))):
+            raise UserError(_("Change the loan assignment on the employee and recalculate the payroll."))
         if not internal(self) and self.filtered(lambda item: item.source in ("basic", "salary", "attendance", "statutory")):
             raise UserError(_("Wages and statutory deductions are automatic. Use Adjust Payable Hours or employee statutory settings."))
         before = self.read(list(vals)) if not internal(self) else []

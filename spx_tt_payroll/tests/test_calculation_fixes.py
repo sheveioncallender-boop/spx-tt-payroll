@@ -586,3 +586,21 @@ class TestCalculationFixes(TransactionCase):
                 and row.changed_by == self.env.user))
         line.action_include()
         self.assertFalse(line.hold_reason)
+
+    def test_recurring_loan_missing_balance_and_pay_frequency(self):
+        loan = self.env['spx.tt.employee.pay.item'].create({
+            'employee_id': self.employee.id, 'pay_item_id': self.env.ref('spx_tt_payroll.pay_item_loan').id,
+            'amount': 250, 'reference': 'QA missing balance'})
+        run, employee = self.new_run()
+        self.assertIn('loan_balance', [issue['code'] for issue in employee._get_attention_items()])
+        self.assertEqual(next(i for i in employee._get_attention_items() if i['code'] == 'loan_balance')['action_kind'],
+                         'employee_profile')
+        loan.write({'remaining_balance': 25})
+        employee.action_sync_sources()
+        self.assertEqual(employee.loan_item_ids.amount, 25)
+        self.assertEqual(employee.loan_item_ids.loan_payslip_balance, 0)
+        self.assertEqual(loan.remaining_balance, 25)
+        loan.pay_frequency_ids = self.env.ref('spx_tt_payroll.pay_frequency_weekly')
+        employee.action_sync_sources()
+        self.assertFalse(employee.loan_item_ids)
+        self.assertEqual(loan.remaining_balance, 25)
