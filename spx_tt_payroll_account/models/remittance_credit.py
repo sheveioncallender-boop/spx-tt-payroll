@@ -1,4 +1,4 @@
-from odoo import api, Command, fields, models, _
+from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 
 
@@ -46,6 +46,18 @@ class CreditPayrollRun(models.Model):
     _inherit = 'spx.tt.payroll.run'
 
     tt_credit_ids = fields.One2many('spx.tt.payroll.authority.credit', 'correction_id', string='Employer credits')
+
+    tt_applied_credit = fields.Monetary(string='Employer credits applied', compute='_compute_applied_credit')
+
+    @api.depends('tt_entry_ids.line_ids.matched_debit_ids.debit_move_id')
+    def _compute_applied_credit(self):
+        for run in self:
+            dues = run._tt_latest_entry().line_ids.filtered(lambda line: line.tt_payroll_role == 'remit')
+            matches = dues.matched_debit_ids
+            credit_lines = self.env['spx.tt.payroll.authority.credit'].sudo().search([
+                ('company_id', '=', run.company_id.id), ('line_ids', 'in', matches.debit_move_id.ids)]).line_ids
+            run.tt_applied_credit = sum(match.credit_amount_currency for match in matches
+                if match.debit_move_id in credit_lines and match.debit_move_id.move_id.tt_payroll_run_id.tt_refund_of_id != run)
 
     def _tt_available_credit_pairs(self, dues):
         if not dues or self.tt_refund_of_id:

@@ -560,6 +560,7 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
             remainder = sum(refund.tt_credit_ids.mapped('remaining'))
             applied = starting_credit - remainder
             self.assertGreater(applied, 0)
+            self.assertAlmostEqual(run.tt_applied_credit, applied)
             if month == '02':
                 self.assertGreater(remainder, 0)
             self.assertAlmostEqual(run.tt_remit_due, full - applied)
