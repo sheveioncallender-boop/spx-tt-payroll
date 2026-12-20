@@ -303,8 +303,8 @@ class PayrollRun(models.Model):
         if lines._tt_has_unapplied_payment():
             raise UserError(_('Open Payments and match or cancel the existing payment before creating another.'))
         action = lines.action_register_payment()
-        if role == 'net':
-            action['context'] = dict(action['context'], default_payment_date=self.payment_date)
+        payment_date = self.payment_date if role == 'net' else max(self.payment_date, fields.Date.context_today(self))
+        action['context'] = dict(action['context'], default_payment_date=payment_date)
         return action
 
     def action_tt_pay_wages(self):

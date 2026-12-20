@@ -1,4 +1,4 @@
-from odoo import Command
+from odoo import Command, fields
 from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
@@ -556,7 +556,8 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
             starting_credit = sum(refund.tt_credit_ids.mapped('remaining'))
             entries = self.env['account.move'].search_count([])
             statements = self.env['account.bank.statement.line'].search_count([])
-            run.action_tt_remit()
+            action = run.action_tt_remit()
+            self.assertEqual(action['context']['default_payment_date'], max(run.payment_date, fields.Date.context_today(run)))
             remainder = sum(refund.tt_credit_ids.mapped('remaining'))
             applied = starting_credit - remainder
             self.assertGreater(applied, 0)
