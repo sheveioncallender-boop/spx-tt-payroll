@@ -1,5 +1,5 @@
 """Synchronize open payroll at operator checkpoints without rewriting signed-off history."""
-from odoo import _, api, fields, models
+from odoo import SUPERUSER_ID, _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from .calculation_security import INTERNAL, LOCKED, WORKFLOW, internal
@@ -71,7 +71,7 @@ class PayrollSources(models.Model):
 
     def _sync_open_sources(self):
         self.check_access("read")
-        if not self.env.user.has_group("spx_tt_payroll.group_tt_payroll_user"):
+        if self.env.uid != SUPERUSER_ID and not self.env.user.has_group("spx_tt_payroll.group_tt_payroll_user"):
             raise AccessError(_("Payroll access is required."))
         changed = False
         for visible in self.filtered(lambda line: line.run_state not in LOCKED):

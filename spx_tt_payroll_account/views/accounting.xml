@@ -22,6 +22,18 @@
     </record>
     <menuitem id="setup_menu" name="Payroll Accounting" action="setup_action" parent="spx_tt_payroll.menu_tt_payroll_configuration" groups="account.group_account_manager" sequence="50"/>
     <menuitem id="finance_setup_menu" name="Payroll Accounting" action="setup_action" parent="account.menu_finance_configuration" groups="account.group_account_manager" sequence="95"/>
+    <record id="payroll_payment_search" model="ir.ui.view">
+        <field name="name">Payroll payments awaiting bank matching</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_search"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator/>
+                <filter name="payroll_bank_matching" string="To bank-match" domain="[('id', 'in', context.get('payroll_pending_ids', []))]"/>
+            </xpath>
+        </field>
+    </record>
     <record id="run_accounting_form" model="ir.ui.view">
         <field name="name">TT Payroll run accounting</field><field name="model">spx.tt.payroll.run</field>
         <field name="inherit_id" ref="spx_tt_payroll.view_tt_payroll_run_form"/>
@@ -43,7 +55,8 @@
                     <field name="tt_entry_count" widget="statinfo" string="Journal Entries"/>
                 </button>
                 <button name="action_tt_payments" type="object" class="oe_stat_button" icon="fa-money" invisible="not tt_payment_count" groups="account.group_account_user">
-                    <field name="tt_payment_count" widget="statinfo" string="Payments"/>
+                    <field name="tt_payment_count" widget="statinfo" string="Payments" invisible="tt_pending_payment_count"/>
+                    <field name="tt_pending_payment_count" widget="statinfo" string="Payments to match" invisible="not tt_pending_payment_count"/>
                 </button>
             </xpath>
             <xpath expr="//page[@name='summary']" position="after">

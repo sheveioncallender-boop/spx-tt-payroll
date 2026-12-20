@@ -12,6 +12,7 @@ class PayrollRun(models.Model):
     tt_entry_ids = fields.One2many('account.move', 'tt_payroll_run_id', string='Journal Entries')
     tt_entry_count = fields.Integer(compute='_compute_accounting', compute_sudo=True)
     tt_payment_count = fields.Integer(compute='_compute_accounting', compute_sudo=True)
+    tt_pending_payment_count = fields.Integer(compute='_compute_accounting', compute_sudo=True)
     tt_wages_due = fields.Monetary(string='Wages to register', compute='_compute_accounting', compute_sudo=True)
     tt_remit_due = fields.Monetary(string='Remittances to register', compute='_compute_accounting', compute_sudo=True)
     tt_ledger_state = fields.Selection([
@@ -119,6 +120,7 @@ class PayrollRun(models.Model):
             run.tt_wages_bank = run._tt_bank_amount(wages) if move.state == 'posted' else 0
             run.tt_remit_bank = run._tt_bank_amount(remit) if move.state == 'posted' else 0
             run.tt_remit_pending_bank = bool(run._tt_pending_bank_payments(remit))
+            run.tt_pending_payment_count = len(run._tt_pending_bank_payments(wages | remit))
             run.tt_entry_count = len(run.tt_entry_ids)
             run.tt_payment_count = len(run._tt_counterparts(wages | remit).move_id.origin_payment_id | (wages | remit).tt_registered_payment_ids)
             run.tt_wages_due = -sum(wages.mapped('amount_residual_currency')) if move.state == 'posted' else 0
@@ -278,7 +280,13 @@ class PayrollRun(models.Model):
 
     def action_tt_payments(self):
         lines = self.tt_entry_ids.line_ids.filtered(lambda l: l.tt_payroll_role in ('net', 'remit'))
-        return self._tt_account_action('account.payment', self._tt_counterparts(lines).move_id.origin_payment_id | lines.tt_registered_payment_ids, _('Payroll Payments'))
+        payments = self._tt_counterparts(lines).move_id.origin_payment_id | lines.tt_registered_payment_ids
+        pending = self._tt_pending_bank_payments(self._tt_latest_entry().line_ids & lines)
+        action = self._tt_account_action('account.payment', payments, _('Payroll Payments'))
+        if pending and len(payments) > 1:
+            action['search_view_id'] = (self.env.ref('spx_tt_payroll_account.payroll_payment_search').id, 'Payroll payments')
+            action['context'] = {'search_default_payroll_bank_matching': 1, 'payroll_pending_ids': pending.ids}
+        return action
 
     def _tt_settle(self, role):
         self.ensure_one()

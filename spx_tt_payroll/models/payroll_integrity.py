@@ -1,7 +1,7 @@
 """Corrections to the existing payroll flow; no replacements for native HR apps."""
 import json
 
-from odoo import api, fields, models, _
+from odoo import SUPERUSER_ID, api, fields, models, _
 from odoo.exceptions import UserError
 
 from .calculation_security import INTERNAL, WORKFLOW, LOCKED, internal, workflow
@@ -236,7 +236,7 @@ class PayrollEmployeeIntegrity(models.Model):
     def write(self, vals):
         self.run_id._assert_open()
         if vals.get("review_state") in ("on_hold", "excluded"):
-            if not self.env.user.has_group("spx_tt_payroll.group_tt_payroll_officer"):
+            if self.env.uid != SUPERUSER_ID and not self.env.user.has_group("spx_tt_payroll.group_tt_payroll_officer"):
                 raise UserError(_("Only a Payroll Officer can hold or exclude an employee."))
             if not (vals.get("hold_reason") or "").strip():
                 raise UserError(_("Enter a reason for this decision."))
