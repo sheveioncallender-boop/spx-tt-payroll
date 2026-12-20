@@ -113,9 +113,9 @@ class TD4Return(models.Model):
     checks = fields.Text(compute='_compute_checks')
     employee_count = fields.Integer(compute='_compute_totals')
     certificate_count = fields.Integer(compute='_compute_totals')
-    gross_total = fields.Monetary(compute='_compute_totals')
-    paye_total = fields.Monetary(compute='_compute_totals')
-    hs_total = fields.Monetary(compute='_compute_totals')
+    gross_total = fields.Monetary(string='Gross Earnings', compute='_compute_totals')
+    paye_total = fields.Monetary(string='PAYE Deducted', compute='_compute_totals')
+    hs_total = fields.Monetary(string='Health Surcharge Deducted', compute='_compute_totals')
 
     @api.depends('income_year', 'company_id', 'company_id.name')
     def _compute_name(self):
