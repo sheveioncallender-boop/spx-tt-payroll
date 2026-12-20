@@ -180,6 +180,17 @@ class TestPayrollSupplement(TransactionCase):
         self.assertEqual(form.record.regular_run_id,base)
         self.assertEqual(form.record.employee_line_ids.payable_hours,0)
 
+
+    def test_new_supplement_accepts_an_employee_selected_inline(self):
+        base, _employee = self.regular()
+        action = base.action_create_supplement()
+        with Form(self.env['spx.tt.payroll.run'].with_context(action['context'])) as form:
+            form.supplement_reason = 'Selected employee on the new additional payment form'
+            with form.employee_line_ids.new() as line:
+                line.employee_id = self.employee
+        self.assertEqual(form.record.employee_line_ids.employee_id, self.employee)
+        self.assertEqual(form.record.employee_line_ids.payable_hours, 0)
+
     def test_2027_supplement_uses_new_contribution_rates_and_ordinary_allowance(self):
         base,original=self.regular(start='2027-01-01',end='2027-01-31')
         saved=original._payslip_summary_values()

@@ -244,6 +244,9 @@ class PayrollEmployeeIntegrity(models.Model):
         runs._assert_open()
         for vals in vals_list:
             if not internal(self):
+                # Old inline forms include the hidden, empty attendance note on new rows.
+                if not vals.get("attendance_review_note"):
+                    vals.pop("attendance_review_note", None)
                 unexpected = set(vals) - {"run_id", "employee_id", "review_state", "notes", "hold_reason"}
                 if unexpected:
                     raise UserError(_("Add an existing employee; payroll loads their profile and clocked hours automatically."))

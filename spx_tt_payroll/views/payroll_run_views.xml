@@ -180,7 +180,7 @@
                                     <field name="payable_hours" column_invisible="parent.is_off_cycle" string="Regular Payable Hours" optional="show" readonly="1"/>
                                     <field name="overtime_hours" column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'" string="Approved Overtime" readonly="1"/>
                                     <field name="attendance_adjustment_hours" column_invisible="parent.is_off_cycle" string="Approved Hours Adjustment" optional="hide" readonly="1"/>
-                                    <field name="attendance_review_note" string="Attendance Note" placeholder="Reason for a short or adjusted period"
+                                    <field name="attendance_review_note" string="Attendance Note" readonly="not id or parent.is_off_cycle or parent.state != 'attendance_review'" placeholder="Reason for a short or adjusted period"
                                            column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'" optional="show"/>
                                     <field name="attendance_row_can_confirm" column_invisible="True"/>
                                     <field name="attendance_row_can_add_note" column_invisible="True"/>
