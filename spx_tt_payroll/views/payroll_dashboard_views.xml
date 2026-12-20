@@ -40,7 +40,7 @@
                             <field name="overall_progress" widget="progressbar" nolabel="1" readonly="1"/>
                         </div>
                         <div>
-                            <span class="text-muted" invisible="not next_owner"><field name="next_owner" readonly="1"/></span>
+                            <span class="text-muted" invisible="can_take_next_step or not next_owner"><field name="next_owner" readonly="1"/></span>
                             <span invisible="can_take_next_step"><field name="next_step" readonly="1"/></span>
                             <field name="can_take_next_step" invisible="1"/>
                             <button name="action_open_current_run" type="object" string="Open Run" class="btn-secondary" invisible="can_take_next_step"/>

@@ -158,7 +158,8 @@
                     <p class="text-muted" invisible="state != 'calculated' or not pending_reviews">
                         <field name="pending_reviews" class="oe_inline"/> awaiting payroll review.
                     </p>
-                    <div class="text-muted mb-2" invisible="not next_owner">
+                    <field name="can_take_next_step" invisible="1"/>
+                    <div class="text-muted mb-2" invisible="can_take_next_step or not next_owner">
                         <field name="next_owner" class="oe_inline" readonly="1"/> · <field name="next_step" class="oe_inline" readonly="1"/>
                     </div>
                     <notebook>
