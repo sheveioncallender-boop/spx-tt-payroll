@@ -38,6 +38,15 @@ class PayrollRefund(models.Model):
                     or run.payment_date.year != source.payment_date.year):
                 raise UserError(_('Use the original earning period and a same-year refund date after the payment.'))
 
+    @api.depends('tt_refund_ids', 'tt_refund_of_id')
+    def _compute_next_step(self):
+        super()._compute_next_step()
+
+    def _report_status_label(self, labels):
+        if self.tt_refund_of_id:
+            return _('Refund received')
+        return super()._report_status_label(labels)
+
     def _workflow_step(self):
         if self.tt_refund_of_id or self.tt_refund_ids:
             return _('Refund recorded'), False
@@ -94,7 +103,10 @@ class PayrollRefund(models.Model):
         if not items or any(i.category != 'earning' or i.amount < 0 for i in items):
             raise UserError(_('A refund involving deductions or employer charges requires a statutory or recovery correction.'))
         receipts = self._refund_bank_evidence(move, reversal)
-        refund_date = max(receipts.mapped('date'))
+        dates = set(receipts.mapped('date'))
+        if len(dates) != 1:
+            raise UserError(_('Refunds received on different dates need separate dated payroll corrections.'))
+        refund_date = dates.pop()
         if any(s.date.year != self.payment_date.year for s in receipts):
             raise UserError(_('A prior-year refund requires a statutory amendment review.'))
         # No approval, payment, posting or reversal API is called. The original is immutable.
@@ -155,6 +167,9 @@ class PayrollRefund(models.Model):
 
 class PayrollRefundEmployee(models.Model):
     _inherit = 'spx.tt.payroll.run.employee'
+
+    def _report_correction_reference(self):
+        return self.run_id.tt_refund_of_id.name or super()._report_correction_reference()
 
     def _get_payslip_report_values(self):
         result = super()._get_payslip_report_values()

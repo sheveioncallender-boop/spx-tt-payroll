@@ -115,11 +115,11 @@ class PayrollReporting(models.TransientModel):
                        department=identity.get('department') or _('Unassigned'), run_id=run.id,
                        run=run.name, pay_date=fields.Date.to_string(run.payment_date),
                        period_from=fields.Date.to_string(run.date_start), period_to=fields.Date.to_string(run.date_end),
-                       status=run_labels[run.state], is_draft=run.state in DRAFT_STATES,
+                       status=run._report_status_label(run_labels), is_draft=run.state in DRAFT_STATES,
                        review=line._selection_label('review_state', line.review_state),
                        frequency=identity.get('frequency') or run.pay_frequency_id.name,
                        regular_run=run.regular_run_id.name or '',
-                       correction_of=line.statutory_direction_id.correction_of_id.run_id.name or '',
+                       correction_of=line._report_correction_reference(),
                        determination=line.statutory_direction_id.reference or '',
                        worked_hours=line.actual_worked_hours, paid_leave_hours=line.paid_leave_hours,
                        adjustment_hours=line.attendance_adjustment_hours, payable_hours=line.payable_hours)
@@ -154,7 +154,7 @@ class PayrollReporting(models.TransientModel):
         def totals(values):
             return dict({key: round_money(sum(row[key] for row in values)) for key in AMOUNTS},
                         employees=len({row['employee_id'] for row in values}), calculations=len(values))
-        sections = [dict(run=run.name, status=run_labels[run.state], is_draft=run.state in DRAFT_STATES,
+        sections = [dict(run=run.name, status=run._report_status_label(run_labels), is_draft=run.state in DRAFT_STATES,
                          pay_date=fields.Date.to_string(run.payment_date), period_from=fields.Date.to_string(run.date_start),
                          period_to=fields.Date.to_string(run.date_end), regular_run=run.regular_run_id.name or '',
                          rows=sorted(groups[run.id], key=lambda r: (r['employee'].casefold(), r['line_id'])),
@@ -323,6 +323,9 @@ class PayrollReportValues(models.AbstractModel):
 class PayrollRunReporting(models.Model):
     _inherit = 'spx.tt.payroll.run'
 
+    def _report_status_label(self, labels):
+        return labels[self.state]
+
     def action_open_reports(self):
         self.check_access('read')
         if not self or len(self.company_id) != 1 or len(self.currency_id) != 1:
@@ -333,3 +336,10 @@ class PayrollRunReporting(models.Model):
             'run_ids': [(6, 0, self.ids)],
             'payroll_status': 'all' if any(run.state in DRAFT_STATES for run in self) else 'completed'})
         return wizard._workspace_action()
+
+
+class PayrollReportEmployee(models.Model):
+    _inherit = 'spx.tt.payroll.run.employee'
+
+    def _report_correction_reference(self):
+        return self.statutory_direction_id.correction_of_id.run_id.name or ''

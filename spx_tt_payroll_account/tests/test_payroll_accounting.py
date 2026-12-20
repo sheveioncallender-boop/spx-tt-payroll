@@ -313,6 +313,11 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
             'company_id': base.company_id.id, 'currency_id': base.currency_id.id,
             'date_from': base.payment_date, 'date_to': receipt.date,
             'run_ids': [Command.set((base | supplement | correction).ids)]})
-        self.assertEqual(report._report_data()['totals']['net'], base.net_pay)
+        data = report._report_data()
+        self.assertEqual(data['totals']['net'], base.net_pay)
+        refund_row = next(row for row in data['rows'] if row['run_id'] == correction.id)
+        self.assertEqual(refund_row['status'], 'Refund received')
+        self.assertEqual(refund_row['correction_of'], supplement.name)
+        self.assertEqual(correction.employee_line_ids._get_payslip_report_values()['payment_state'], 'Refund received')
         with self.assertRaises(UserError):
             correction.write({'tt_refund_of_id': False})
