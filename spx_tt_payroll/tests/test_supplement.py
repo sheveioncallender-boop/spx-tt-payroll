@@ -17,14 +17,22 @@ class TestPayrollSupplement(TransactionCase):
             'tt_pay_frequency_id':cls.env.ref('spx_tt_payroll.pay_frequency_monthly').id,
             'tt_payment_method':'cash','tt_bir_number':'TEST','tt_nis_number':'TEST'})
 
-    def regular(self, frequency="monthly", start="2026-01-01", end="2026-01-31", hours=160):
+    def regular(self, frequency="monthly", start="2026-01-01", end="2026-01-31", hours=160, extra_employee=None):
         run=self.env['spx.tt.payroll.run'].with_context(skip_tt_payroll_auto_load=True).create({
             'pay_frequency_id':self.env.ref('spx_tt_payroll.pay_frequency_' + frequency).id,
             'date_start':start,'date_end':end,'payment_date':end})
-        line=self.env['spx.tt.payroll.run.employee'].create({'run_id':run.id,'employee_id':self.employee.id})
-        self.env['spx.tt.payroll.hours.adjustment.wizard'].create({
-            'run_employee_id':line.id,'adjustment_hours':hours,'reason':'Synthetic regular payroll fixture'}).action_apply_adjustment()
-        line.action_confirm_attendance(); run.action_calculate(); line.action_mark_reviewed(); run.action_approve()
+        employees = self.employee | extra_employee if extra_employee else self.employee
+        for person in employees:
+            line = self.env['spx.tt.payroll.run.employee'].create({'run_id': run.id, 'employee_id': person.id})
+            self.env['spx.tt.payroll.hours.adjustment.wizard'].create({
+                'run_employee_id': line.id, 'adjustment_hours': hours, 'reason': 'Synthetic regular payroll fixture',
+            }).action_apply_adjustment()
+            line.action_confirm_attendance()
+        run.action_calculate()
+        for line in run.employee_line_ids:
+            line.action_mark_reviewed()
+        run.action_approve()
+        line = run.employee_line_ids.filtered(lambda employee: employee.employee_id == self.employee)
         return run,line
 
     def supplement(self, base, amount=5000):
@@ -182,7 +190,8 @@ class TestPayrollSupplement(TransactionCase):
 
 
     def test_new_supplement_accepts_an_employee_selected_inline(self):
-        base, _employee = self.regular()
+        second = self.employee.copy({'name': 'Second eligible supplement employee'})
+        base, _employee = self.regular(extra_employee=second)
         action = base.action_create_supplement()
         with Form(self.env['spx.tt.payroll.run'].with_context(action['context'])) as form:
             form.supplement_reason = 'Selected employee on the new additional payment form'

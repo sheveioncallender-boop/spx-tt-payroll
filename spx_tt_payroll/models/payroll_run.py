@@ -296,7 +296,7 @@ class TTPayrollRun(models.Model):
             for run in runs:
                 if run.guided_run and not run.is_off_cycle:
                     run._guard_generation()
-                else:
+                elif not run.is_off_cycle or not run.employee_line_ids:
                     run._load_eligible_employees(silent=True, change_state=False)
         return runs
 
