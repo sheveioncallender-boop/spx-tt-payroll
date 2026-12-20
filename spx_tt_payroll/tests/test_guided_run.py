@@ -38,7 +38,7 @@ class TestGuidedRun(TransactionCase):
                 with self.assertRaises(RedirectWarning), self.env.cr.savepoint():
                     runs.create(vals)
                 broad = runs.new(dict(vals, department_id=False))
-                self.assertEqual(broad.existing_run_url, preview.existing_run_url)
+                self.assertEqual(broad.existing_run_url, "/odoo/spx.tt.payroll.run/%s" % first.id)
                 self.assertEqual(runs.search_count(first._scope() + first._scope_filters()), 0)
 
     def test_first_fortnight_follows_company_anchor(self):

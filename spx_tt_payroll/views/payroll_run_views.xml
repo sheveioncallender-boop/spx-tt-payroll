@@ -108,8 +108,12 @@
                     <div class="o_tt_payroll_summary_grid o_tt_payroll_run_summary">
                         <div class="o_tt_payroll_summary_card">
                             <span class="o_tt_payroll_caption">Employees</span>
-                            <div class="o_tt_payroll_summary_value"><field name="employee_count"/></div>
-                            <small><field name="payable_employee_count"/> payable</small>
+                            <div class="o_tt_payroll_summary_value">
+                                <field name="preview_employee_count" invisible="state != 'draft' or is_off_cycle or employee_count"/>
+                                <field name="employee_count" invisible="state == 'draft' and not is_off_cycle and not employee_count"/>
+                            </div>
+                            <small invisible="state != 'draft' or is_off_cycle or employee_count">eligible</small>
+                            <small invisible="state == 'draft' and not is_off_cycle and not employee_count"><field name="payable_employee_count"/> payable</small>
                         </div>
                         <div class="o_tt_payroll_summary_card">
                             <span class="o_tt_payroll_caption">Needs Attention</span>
@@ -172,6 +176,8 @@
                                     <field name="actual_worked_hours" column_invisible="parent.is_off_cycle" string="Clocked Hours" optional="show" readonly="1"/>
                                     <field name="payable_hours" column_invisible="parent.is_off_cycle" string="Payable Hours" optional="show" readonly="1"/>
                                     <field name="attendance_adjustment_hours" column_invisible="parent.is_off_cycle" string="Approved Hours Adjustment" optional="hide" readonly="1"/>
+                                    <field name="attendance_review_note" string="Attendance Note" placeholder="Reason for a short or adjusted period"
+                                           column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'" optional="show"/>
                                     <field name="attendance_row_can_confirm" column_invisible="True"/>
                                     <field name="attendance_row_message" column_invisible="parent.is_off_cycle"
                                            class="text-wrap" readonly="1"/>

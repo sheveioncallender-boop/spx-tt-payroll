@@ -10,6 +10,7 @@ class PayrollRun(models.Model):
     guided_run = fields.Boolean(copy=False, default=False)
     preview_employee_ids = fields.Many2many("hr.employee", compute="_compute_preview",
                                             string="Employees in this run")
+    preview_employee_count = fields.Integer(compute="_compute_preview")
     existing_run_url = fields.Char(compute="_compute_preview")
     pending_attendance = fields.Integer(compute="_compute_pending")
     pending_reviews = fields.Integer(compute="_compute_pending")
@@ -56,6 +57,7 @@ class PayrollRun(models.Model):
             if run.state == "draft" and run.company_id and run.pay_frequency_id and not run.is_off_cycle:
                 employees = employees.search(run._eligible_employee_domain())
                 existing = run._existing_period(employees | run.employee_line_ids.employee_id)
+            run.preview_employee_count = len(employees)
             run.preview_employee_ids = employees
             run.existing_run_url = "/odoo/spx.tt.payroll.run/%s" % existing.id if existing else False
 
