@@ -176,30 +176,35 @@ class TTPayrollRunItem(models.Model):
             else:
                 item.payslip_section = "deduction"
 
-    @api.depends(
-        "calculation_method",
-        "rate",
-        "quantity",
-        "factor",
-        "percentage",
-        "base_amount",
-        "manual_amount", "loan_opening_balance", "currency_id",
-    )
+    loan_instalment = fields.Monetary(currency_field="currency_id", compute="_compute_loan_instalment",
+                                    inverse="_inverse_loan_instalment", string="Scheduled instalment")
+
+    def _amount_before_loan_cap(self):
+        if self.calculation_method in ("fixed", "hours"):
+            return self.rate * self.quantity * self.factor
+        if self.calculation_method == "percentage":
+            return self.base_amount * (self.percentage / 100.0) * self.quantity * self.factor
+        return self.manual_amount
+
+    @api.depends("calculation_method", "rate", "quantity", "factor", "percentage", "base_amount", "manual_amount")
+    def _compute_loan_instalment(self):
+        for item in self:
+            item.loan_instalment = item._amount_before_loan_cap()
+
+    def _inverse_loan_instalment(self):
+        for item in self:
+            if item.source != "manual" or item.pay_item_id.code not in ("LOAN", "SALARY_ADVANCE"):
+                raise UserError(_("Change the scheduled instalment on the employee deduction."))
+            item.write({"calculation_method": "manual", "manual_amount": item.loan_instalment})
+
+    @api.depends("calculation_method", "rate", "quantity", "factor", "percentage", "base_amount",
+                 "manual_amount", "loan_opening_balance", "currency_id")
     def _compute_amount(self):
         for item in self:
-            if item.calculation_method in ("fixed", "hours"):
-                item.amount = item.rate * item.quantity * item.factor
-            elif item.calculation_method == "percentage":
-                item.amount = (
-                    item.base_amount
-                    * (item.percentage / 100.0)
-                    * item.quantity
-                    * item.factor
-                )
-            else:
-                item.amount = item.manual_amount
+            amount = item._amount_before_loan_cap()
             if item.loan_opening_balance:
-                item.amount = min(item.currency_id.round(item.amount), item.loan_opening_balance)
+                amount = min(item.currency_id.round(amount), item.loan_opening_balance)
+            item.amount = amount
 
     @api.onchange("pay_item_id")
     def _onchange_pay_item_id(self):

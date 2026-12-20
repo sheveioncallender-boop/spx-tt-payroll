@@ -548,8 +548,8 @@
                                     <field name="pay_item_id" domain="[('code', 'in', ['LOAN', 'SALARY_ADVANCE']), '|', ('company_id', '=', False), ('company_id', '=', company_id)]"/>
                                     <field name="description"/>
                                     <field name="currency_id" column_invisible="True"/>
-                                    <field name="manual_amount" string="Payment" optional="show"/>
-                                    <field name="amount" widget="monetary" readonly="1" sum="Total Loan Payments"/>
+                                    <field name="loan_instalment" readonly="source != 'manual'" optional="show"/>
+                                    <field name="amount" widget="monetary" string="Deducted this run" readonly="1" sum="Total Loan Payments"/>
                                     <field name="reference" optional="show"/>
                                     <field name="loan_opening_balance" column_invisible="True"/>
                                     <field name="loan_payslip_balance" string="Balance after payment" readonly="loan_opening_balance != 0" optional="show"/>

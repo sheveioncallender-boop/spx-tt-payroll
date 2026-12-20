@@ -604,3 +604,13 @@ class TestCalculationFixes(TransactionCase):
         employee.action_sync_sources()
         self.assertFalse(employee.loan_item_ids)
         self.assertEqual(loan.remaining_balance, 25)
+
+    def test_manual_loan_entry_uses_entered_instalment(self):
+        run, employee = self.new_run()
+        loan = self.env['spx.tt.payroll.run.item'].create({
+            'run_employee_id': employee.id, 'pay_item_id': self.env.ref('spx_tt_payroll.pay_item_loan').id,
+            'source': 'manual', 'loan_instalment': 65, 'loan_payslip_balance': 35})
+        self.assertEqual(loan.amount, 65)
+        self.assertEqual(loan.loan_payslip_balance, 35)
+        loan.loan_instalment = 25
+        self.assertEqual(loan.amount, 25)
