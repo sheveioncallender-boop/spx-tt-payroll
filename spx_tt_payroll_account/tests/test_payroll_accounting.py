@@ -144,6 +144,24 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         run.action_mark_paid()
         self.assertEqual(run.state, 'paid')
 
+    def test_bank_transfer_uses_only_the_approved_recipient(self):
+        self.employee.write({'tt_payment_method': 'bank', 'tt_bank_name': 'QA Bank',
+                             'tt_bank_account_number': '00990005'})
+        run, _employee = self.full_pay()
+        run.action_approve()
+        run.tt_entry_ids.action_post()
+        action = run.action_tt_pay_wages()
+        with self.assertRaisesRegex(UserError, 'contact'), self.env.cr.savepoint():
+            self.register(action)
+        bank = self.env['res.bank'].create({'name': 'QA Bank'})
+        payee = self.employee.work_contact_id
+        account = self.env['res.partner.bank'].create({'partner_id': payee.id, 'bank_id': bank.id,
+                                                      'acc_number': '00990005'})
+        payment = self.register(action)
+        self.assertEqual(payment.partner_bank_id, account)
+        with self.assertRaisesRegex(UserError, 'approved payroll'), self.env.cr.savepoint():
+            payment.partner_bank_id = False
+
     def test_mapping_failure_rolls_back_and_reversal_allows_one_replacement(self):
         run, _employee = self.full_pay()
         rule = self.cfg.rule_ids.filtered(lambda r: r.pay_item_id.statutory_code == 'employer_nis')

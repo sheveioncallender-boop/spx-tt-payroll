@@ -1,5 +1,6 @@
 from odoo import api, fields, models, _, Command
 from odoo.exceptions import UserError
+from odoo.addons.base.models.res_bank import sanitize_account_number
 
 # Only the approved payroll workflow can bind an entry to a run.
 GENERATE = object()
@@ -107,6 +108,12 @@ class AccountPayment(models.Model):
             raise UserError(_('The source of a registered payroll payment is permanent.'))
         return super().write(vals)
 
+    @api.constrains('partner_bank_id', 'partner_id', 'tt_source_line_ids')
+    def _tt_check_wage_beneficiaries(self):
+        for pay in self.filtered(lambda p: p.payment_type == 'outbound' and p.tt_source_line_ids):
+            bank = pay.tt_source_line_ids._tt_wage_beneficiary(pay.partner_id)
+            if bank and pay.partner_bank_id != bank:
+                raise UserError(_('The recipient bank account for %s must match the approved payroll.', pay.partner_id.display_name))
 
     def _tt_wage_transfers(self):
         return self.filtered(lambda p: p.payment_type == 'outbound' and p.journal_id.type == 'bank'
@@ -159,6 +166,31 @@ class AccountMoveLine(models.Model):
                                         ('rounding', 'Currency rounding')],
                                        readonly=True, copy=False)
 
+    def _tt_wage_beneficiary(self, partner):
+        wages = self.filtered(lambda line: line.tt_payroll_role == 'net')
+        bank_model = self.env['res.partner.bank']
+        if not wages:
+            return bank_model
+        expected = bank_model
+        for line in wages:
+            # Finance can settle this posted source without independent access to HR.
+            people = line.move_id.tt_payroll_run_id.sudo().employee_line_ids.filtered(
+                lambda p: p.employee_id.work_contact_id.id == line.partner_id.id and p.review_state not in ('excluded', 'on_hold'))
+            if len(people) != 1 or line.partner_id != partner:
+                raise UserError(_('Review the employee and payee on the posted wage for %s.', line.partner_id.display_name))
+            if people.payment_method != 'bank':
+                continue
+            bank = bank_model.with_company(line.company_id).search([
+                ('partner_id', '=', partner.id), ('company_id', 'in', [False, line.company_id.id]),
+                ('sanitized_acc_number', '=', sanitize_account_number(people.bank_account_number))], limit=1)
+            if (not bank or not bank.acc_holder_name or not bank.bank_id or
+                    bank.bank_id.name.strip().casefold() != (people.bank_name or '').strip().casefold()):
+                raise UserError(_('On the contact for %s, add the bank and account from the approved payroll, then register the wage again.', partner.display_name))
+            expected |= bank
+        if len(expected) > 1:
+            raise UserError(_('Register wages with different approved bank accounts separately.'))
+        return expected
+
     def _tt_has_unapplied_payment(self):
         # An unreconciled transfer may already have left the bank. Keep its link
         # until Finance matches it again or explicitly cancels the payment.
@@ -188,6 +220,12 @@ class PaymentRegister(models.TransientModel):
             if not lines.filtered(lambda line: line.move_id.tt_payroll_run_id):
                 continue
             vals = batch['create_vals']
+            if vals.get('payment_type') == 'outbound':
+                bank = lines._tt_wage_beneficiary(self.env['res.partner'].browse(vals['partner_id']))
+                if bank:
+                    if vals.get('partner_bank_id') and vals['partner_bank_id'] != bank.id:
+                        raise UserError(_('Select the recipient bank account from the approved payroll for %s.', bank.partner_id.display_name))
+                    vals['partner_bank_id'] = bank.id
             currency = self.env['res.currency'].browse(vals['currency_id'])
             # Native Odoo handles conversion between payment and source currencies.
             # For a same-currency payroll batch, decline stale partial or excess amounts.
@@ -232,3 +270,14 @@ class PaymentRegister(models.TransientModel):
                 if payment.journal_id.type == 'bank' and payment.outstanding_account_id == payment.journal_id.default_account_id:
                     raise UserError(_('Use a separate outstanding payments account so Finance can match the bank statement.'))
         return payments
+
+
+class PayrollBatchReport(models.Model):
+    _inherit = 'ir.actions.report'
+
+    def _get_rendering_context(self, report, docids, data):
+        if report.model == 'account.batch.payment' and docids:
+            # Older manual payroll batches can lack native beneficiary details.
+            # Do not print a transfer instruction with a template's sample account.
+            self.env[report.model].browse(docids).payment_ids._tt_check_wage_beneficiaries()
+        return super()._get_rendering_context(report, docids, data)
