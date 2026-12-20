@@ -41,6 +41,18 @@ class TestGuidedRun(TransactionCase):
                 self.assertEqual(broad.existing_run_url, "/odoo/spx.tt.payroll.run/%s" % first.id)
                 self.assertEqual(runs.search_count(first._scope() + first._scope_filters()), 0)
 
+    def test_web_save_without_menu_context_rejects_duplicate(self):
+        runs = self.env["spx.tt.payroll.run"]
+        vals = {"company_id": self.env.company.id, "pay_frequency_id": self.env.ref("spx_tt_payroll.pay_frequency_weekly").id,
+                "date_start": "2026-02-02", "date_end": "2026-02-08", "payment_date": "2026-02-08"}
+        result = runs.web_save(vals, {"name": {}})
+        first = runs.browse(result[0]["id"])
+        self.assertTrue(first.guided_run)
+        self.assertFalse(first.employee_line_ids)
+        with self.assertRaises(RedirectWarning), self.env.cr.savepoint():
+            runs.web_save(vals, {"name": {}})
+        self.assertFalse(runs.search(first._scope() + first._scope_filters()))
+
     def test_first_fortnight_follows_company_anchor(self):
         company = self.env.company
         company.tt_fortnight_start = date(2026, 1, 7)

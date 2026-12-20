@@ -81,6 +81,13 @@ class PayrollRun(models.Model):
         self.date_start = start
         self._onchange_period_from_frequency()
 
+    def web_save(self, vals, specification, next_id=None):
+        # New from a breadcrumb, a smart button or a deep link has no menu defaults.
+        # Every interactive creation must use the same preview and duplicate checks.
+        if not self:
+            vals = dict(vals, guided_run=True)
+        return super().web_save(vals, specification, next_id=next_id)
+
     def _guard_generation(self):
         self.ensure_one()
         self.check_access("write")
