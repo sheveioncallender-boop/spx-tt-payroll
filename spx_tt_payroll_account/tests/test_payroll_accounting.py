@@ -406,6 +406,15 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
             'run_ids': [Command.set((base | source | correction).ids)]})
         self.assertAlmostEqual(report._report_data()['totals']['net'], regular.net_pay + retained.net_pay)
 
+        report.write({'report_kind': 'nis', 'payroll_status': 'completed', 'date_from': '2026-01-01',
+                      'date_to': '2026-01-31'})
+        nis = report._report_data()
+        detail = [row for row in nis['details'] if row['run'] == correction.name]
+        self.assertTrue(detail)
+        self.assertTrue(all(row['correction'] == source.name and row['status'] == 'Refund received' for row in detail))
+        self.assertAlmostEqual(nis['totals']['employee_nis'], regular.employee_nis_amount + retained.employee_nis_amount)
+        self.assertAlmostEqual(nis['totals']['employer_nis'], regular.employer_nis_amount + retained.employer_nis_amount)
+
         second = self.env['account.bank.statement.line'].create({
             'journal_id': payment.journal_id.id, 'date': '2026-02-01', 'partner_id': payment.partner_id.id,
             'payment_ref': 'Second return ' + source.name, 'amount': source.currency_id.round(retained.net_pay - retained_second.net_pay)})

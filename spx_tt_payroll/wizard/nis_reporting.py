@@ -82,8 +82,8 @@ class NISReporting(models.TransientModel):
                 entry = dict(week, identity=saved['identity'], employee_id=line.employee_id.id,
                              employee_name=name, run=line.run_id.name, calculation=line.id,
                              pay_date=line.run_id.payment_date.isoformat(),
-                             status=_('Paid') if line.run_state == 'paid' else _('Approved — unpaid'),
-                             correction=line.statutory_direction_id.correction_of_id.run_id.name or '')
+                             status=line.run_id._report_status_label({'paid': _('Paid'), 'approved': _('Approved — unpaid')}),
+                             correction=line._report_correction_reference())
                 detail.append(entry)
                 grouped[line.employee_id.id].append(entry)
         rows = []
