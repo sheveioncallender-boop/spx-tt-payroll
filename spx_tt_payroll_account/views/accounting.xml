@@ -31,7 +31,10 @@
             </xpath>
             <xpath expr="//button[@name='action_mark_paid']" position="before">
                 <button name="action_tt_entries" string="Review Journal Entry" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'draft'"/>
-                <button name="action_tt_payments" string="Review Bank Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state not in ('registered','review')"/>
+                <field name="tt_remit_pending_bank" invisible="1"/>
+                <button name="action_tt_bank_matching" string="Reconcile Wage Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'registered'"/>
+                <button name="action_tt_bank_matching" string="Reconcile Remittance" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'paid' or not tt_remit_pending_bank or tt_remit_due"/>
+                <button name="action_tt_payments" string="Review Bank Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'review'"/>
                 <button name="action_tt_remit" string="Register Remittance" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'paid' or not tt_remit_due or tt_ledger_state != 'settled'"/>
                 <button name="action_tt_pay_wages" string="Register Wage Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'posted'"/>
             </xpath>

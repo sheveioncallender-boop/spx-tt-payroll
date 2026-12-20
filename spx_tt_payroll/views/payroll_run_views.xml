@@ -147,6 +147,14 @@
                         </group>
                     </group>
 
+                    <p class="text-muted" invisible="not existing_run_url">An existing payroll covers this period. Open it to continue.</p>
+                    <p class="text-muted" invisible="state != 'attendance_review' or not pending_attendance or is_off_cycle">
+                        <field name="pending_attendance" class="oe_inline"/> awaiting attendance confirmation. Review the reason beside each employee.
+                    </p>
+                    <p class="text-muted" invisible="state != 'calculated' or not pending_reviews">
+                        <field name="pending_reviews" class="oe_inline"/> awaiting payroll review.
+                    </p>
+                    <p class="text-muted" invisible="state != 'under_review'">Ready for payroll manager approval.</p>
                     <notebook>
                         <page string="Employees" name="employees">
                             <field name="preview_employee_ids" invisible="is_off_cycle or state != 'draft' or employee_count" readonly="1">

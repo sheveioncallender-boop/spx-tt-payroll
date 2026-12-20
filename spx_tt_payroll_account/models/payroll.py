@@ -20,6 +20,24 @@ class PayrollRun(models.Model):
         ('reversed', 'Reversal'), ('review', 'Review settlement'),
     ], string='Accounting status', compute='_compute_accounting', compute_sudo=True)
 
+    tt_remit_pending_bank = fields.Boolean(compute='_compute_accounting', compute_sudo=True)
+
+    def _tt_pending_bank_payments(self, lines):
+        payments = self._tt_counterparts(lines).move_id.origin_payment_id | lines.tt_registered_payment_ids
+        return payments.filtered(lambda payment: payment.journal_id.type == 'bank'
+                                 and payment.state not in ('canceled', 'rejected')
+                                 and (not payment.is_matched or not payment.reconciled_statement_line_ids))
+
+    def action_tt_bank_matching(self):
+        self.ensure_one()
+        self.check_access('read')
+        role = 'remit' if self.state == 'paid' else 'net'
+        lines = self._tt_latest_entry().line_ids.filtered(lambda line: line.tt_payroll_role == role)
+        journals = self._tt_pending_bank_payments(lines).journal_id
+        if len(journals) == 1:
+            return journals.open_action()
+        return self.action_tt_payments()
+
     def _tt_latest_entry(self):
         return self.tt_entry_ids.sorted('id')[-1:]
 
@@ -34,6 +52,8 @@ class PayrollRun(models.Model):
     @api.depends('state', 'tt_entry_ids.state', 'tt_entry_ids.reversal_move_ids.state',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.state',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.is_reconciled',
+                 'tt_entry_ids.line_ids.tt_registered_payment_ids.is_matched',
+                 'tt_entry_ids.line_ids.tt_registered_payment_ids.reconciled_statement_line_ids',
                  'tt_entry_ids.line_ids.amount_residual_currency', 'tt_entry_ids.line_ids.amount_residual', 'tt_entry_ids.line_ids.tt_payroll_role',
                  'tt_entry_ids.line_ids.matched_debit_ids.debit_move_id.move_id.origin_payment_id.is_matched',
                  'tt_entry_ids.line_ids.matched_debit_ids.debit_move_id.move_id.origin_payment_id.reconciled_statement_line_ids')
@@ -42,6 +62,7 @@ class PayrollRun(models.Model):
             move = run._tt_latest_entry()
             wages = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
             remit = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit')
+            run.tt_remit_pending_bank = bool(run._tt_pending_bank_payments(remit))
             run.tt_entry_count = len(run.tt_entry_ids)
             run.tt_payment_count = len(run._tt_counterparts(wages | remit).move_id.origin_payment_id | (wages | remit).tt_registered_payment_ids)
             run.tt_wages_due = -sum(wages.mapped('amount_residual_currency')) if move.state == 'posted' else 0
