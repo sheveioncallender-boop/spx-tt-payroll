@@ -220,6 +220,7 @@
                         </page>
 
                         <page string="Deductions" name="tt_deductions">
+                            <p class="text-muted">For a loan or salary advance, enter the instalment and outstanding balance. Approval reduces the balance and stops automatic deductions after the final instalment.</p>
                             <field name="tt_recurring_deduction_ids"
                                    nolabel="1"
                                    context="{'default_employee_id': id}">

@@ -69,6 +69,10 @@ class TTEmployeePayItem(models.Model):
     sequence = fields.Integer(default=10)
     note = fields.Char()
 
+    def _is_loan(self):
+        self.ensure_one()
+        return self.category == "deduction" and self.pay_item_id.code in ("LOAN", "SALARY_ADVANCE")
+
     @api.onchange("pay_item_id")
     def _onchange_pay_item_id(self):
         if self.pay_item_id:

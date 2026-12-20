@@ -574,3 +574,74 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
             self.assertAlmostEqual(run.tt_remit_due, full - applied)
         self.assertAlmostEqual(sum(refund.tt_credit_ids.mapped('remaining')), 0)
         self.assertEqual(booked.matched_debit_ids, original_matches)
+
+    def test_recurring_allowance_dues_and_loan_final_instalment(self):
+        self.env.ref('base.TTD').active = True
+        self.env.company.currency_id = self.env.ref('base.TTD')
+        loan = self.env.ref('spx_tt_payroll.pay_item_loan')
+        union = self.env.ref('spx_tt_payroll.pay_item_union_dues')
+        phone = self.env.ref('spx_tt_payroll.pay_item_phone_allowance')
+        receivable = self.company_data['default_account_receivable']
+        union_partner = self.env['res.partner'].create({'name': 'QA Membership'})
+        self.env['spx.tt.payroll.account.rule'].create([
+            {'setup_id': self.cfg.id, 'pay_item_id': loan.id, 'credit_id': receivable.id},
+            {'setup_id': self.cfg.id, 'pay_item_id': union.id, 'credit_id': self.cfg.net_account_id.id,
+             'partner_id': union_partner.id}])
+        assignments = self.env['spx.tt.employee.pay.item']
+        for item, values in [(loan, {'amount': 250, 'remaining_balance': 275}),
+                             (phone, {'amount': 300}), (union, {'amount': 75, 'end_date': '2026-02-28'})]:
+            assignments |= assignments.create(dict(values, employee_id=self.employee.id, pay_item_id=item.id,
+                                                    start_date='2026-01-01', pay_frequency_ids=[Command.set(self.monthly.ids)]))
+        plan = assignments.filtered(lambda assignment: assignment.pay_item_id == loan)
+        partner = self.employee.work_contact_id
+        journal = self.company_data['default_journal_misc']
+        advance = self.env['account.move'].create({'journal_id': journal.id, 'date': '2026-01-01',
+            'ref': 'QA loan advance', 'line_ids': [
+                Command.create({'name': 'Loan advanced', 'partner_id': partner.id, 'account_id': receivable.id,
+                                'debit': 275, 'date_maturity': '2026-01-01'}),
+                Command.create({'name': 'Loan disbursement', 'account_id': self.company_data['default_journal_bank'].default_account_id.id,
+                                'credit': 275})]})
+        advance.action_post()
+        opening = advance.line_ids.filtered(lambda l: l.account_id == receivable)
+        slips = []
+        for month, end, payment, remaining, dues in [('01', '31', 250, 25, 75), ('02', '28', 25, 0, 75), ('03', '31', 0, 0, 0)]:
+            run = self.env['spx.tt.payroll.run'].with_context(skip_tt_payroll_auto_load=True).create({
+                'pay_frequency_id': self.monthly.id, 'date_start': f'2026-{month}-01',
+                'date_end': f'2026-{month}-{end}', 'payment_date': f'2026-{month}-{end}'})
+            line = self.env['spx.tt.payroll.run.employee'].create({'run_id': run.id,'employee_id': self.employee.id})
+            self.env['spx.tt.payroll.hours.adjustment.wizard'].create({'run_employee_id': line.id,
+                'adjustment_hours': line.scheduled_hours, 'reason': 'QA full schedule'}).action_apply_adjustment()
+            line.action_confirm_attendance()
+            run.action_calculate()
+            line.action_mark_reviewed()
+            row = line.item_line_ids.filtered(lambda i: i.pay_item_id == loan)
+            self.assertEqual(len(row), int(bool(payment)))
+            self.assertAlmostEqual(sum(row.mapped('amount')), payment)
+            self.assertAlmostEqual(sum(row.mapped('loan_payslip_balance')), remaining)
+            self.assertAlmostEqual(plan.remaining_balance, remaining + payment)
+            self.assertAlmostEqual(line.gross_pay, 9800)
+            self.assertAlmostEqual(line.taxable_earnings, 9800)
+            self.assertAlmostEqual(sum(line.item_line_ids.filtered(lambda i: i.pay_item_id == union).mapped('amount')), dues)
+            run.action_approve()
+            self.assertEqual(run.state, 'approved')
+            self.assertAlmostEqual(plan.remaining_balance, remaining)
+            self.assertEqual(plan.auto_include, bool(remaining))
+            with self.assertRaises(UserError), self.env.cr.savepoint():
+                run.action_approve()
+            self.assertAlmostEqual(plan.remaining_balance, remaining)
+            run.tt_entry_ids.action_post()
+            recovery = run.tt_entry_ids.line_ids.filtered(lambda l:l.tt_payroll_role == 'recovery')
+            self.assertAlmostEqual(sum(recovery.mapped('credit')), payment)
+            if recovery:
+                self.assertEqual(recovery.partner_id, partner)
+                self.assertEqual(recovery.account_id, receivable)
+                self.assertNotIn(recovery.id, run.action_tt_remit()['context']['active_ids'])
+                (opening | recovery).reconcile()
+            self.assertAlmostEqual(opening.amount_residual, remaining)
+            remits = run.tt_entry_ids.line_ids.filtered(lambda l: l.partner_id == union_partner)
+            self.assertAlmostEqual(sum(remits.mapped('credit')), dues)
+            self.assertAlmostEqual(line.net_pay, line.gross_pay - line.paye_amount - line.health_surcharge_amount
+                                   - line.employee_nis_amount - payment - dues)
+            slips.append(line)
+        self.assertAlmostEqual(slips[0].loan_item_ids.loan_payslip_balance, 25)
+        self.assertAlmostEqual(slips[-1].locked_summary['ytd']['loans'], 275)

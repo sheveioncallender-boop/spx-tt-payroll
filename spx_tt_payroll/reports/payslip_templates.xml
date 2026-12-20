@@ -28,7 +28,7 @@
                             <td class="tt-number"><span t-if="show_rate" t-esc="'{:,.2f}'.format(item.quantity)"/></td>
                         </t>
                         <td class="tt-number"><span t-if="row['show_amount']" t-esc="'{:,.2f}'.format(item.amount)"/></td>
-                        <td t-if="key == 'loans'" class="tt-number"><span t-if="row['show_amount']" t-esc="'{:,.2f}'.format(item.remaining_balance)"/></td>
+                        <td t-if="key == 'loans'" class="tt-number"><span t-if="row['show_amount']" t-esc="'{:,.2f}'.format(item.loan_payslip_balance)"/></td>
                     </tr>
                     <tr t-if="not section['rows']"><td t-att-colspan="4 if key == 'wages' else (3 if key == 'loans' else 2)" class="tt-empty" t-esc="empty_label"/></tr>
                     <tr t-if="section['finished']" class="tt-total">

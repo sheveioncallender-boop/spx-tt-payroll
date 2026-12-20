@@ -139,6 +139,7 @@ class PayrollRunIntegrity(models.Model):
                     raise UserError(_("Confirm attendance and resolve negative net pay before approval."))
                 if run.company_id.tt_payroll_require_review and line.review_state != "reviewed":
                     raise UserError(_("Mark every payable employee Reviewed before approval."))
+            run._apply_loan_instalments(lines)
             # Freeze before the parent moves to its existing Approved status.
             for line in lines:
                 line.with_context(tt_payroll_workflow=WORKFLOW).write({
@@ -146,6 +147,32 @@ class PayrollRunIntegrity(models.Model):
                     "locked_identity": line._approval_identity(),
                 })
         return self._set_state("approved")
+
+    def _apply_loan_instalments(self, employees):
+        loans = employees.item_line_ids.filtered(lambda row: row.employee_pay_item_id
+                    and row.employee_pay_item_id._is_loan())
+        if not loans:
+            return
+        assigned = loans.employee_pay_item_id
+        if len(assigned) != len(loans):
+            raise UserError(_("A loan has more than one instalment on this payroll. Review the employee deductions."))
+        assigned.flush_recordset(["remaining_balance"])
+        self.env.cr.execute("SELECT id FROM spx_tt_employee_pay_item WHERE id IN %s ORDER BY id FOR UPDATE",
+                            [tuple(assigned.ids)])
+        assigned.invalidate_recordset(["remaining_balance", "auto_include"])
+        currency = self.currency_id
+        for row in loans:
+            loan = row.employee_pay_item_id
+            if (row.source != "recurring" or row.employee_id != loan.employee_id or row.pay_item_id != loan.pay_item_id
+                    or not loan.auto_include or row.amount < 0 or loan.remaining_balance <= 0
+                    or currency.compare_amounts(row.loan_opening_balance, loan.remaining_balance)
+                    or currency.compare_amounts(row.amount, loan.remaining_balance) > 0):
+                raise UserError(_("Review the current loan balance and recalculate before approving payroll."))
+            remaining = currency.round(loan.remaining_balance - row.amount)
+            loan.sudo().write({"remaining_balance": remaining, "auto_include": bool(remaining)})
+            self._record_change(_("Loan instalment approved"),
+                {"reference": loan.reference, "opening": row.loan_opening_balance, "payment": row.amount,
+                 "remaining": remaining}, row.employee_id.name)
 
     def action_mark_paid(self):
         self._lock_calculation()

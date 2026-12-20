@@ -1002,6 +1002,12 @@ class TTPayrollRunEmployee(models.Model):
                 }
             )
 
+        if self.item_line_ids.filtered(lambda row: row.source == "recurring" and row.employee_pay_item_id
+                and row.employee_pay_item_id._is_loan() and not row.employee_pay_item_id.remaining_balance):
+            add("loan_balance", _("Review the outstanding loan balance"),
+                _("Enter the outstanding balance on the employee deduction, or turn off Auto Add for a settled loan."),
+                "employee", _("Open Employee"), 15)
+
         payment_date = self.run_id.payment_date or self.run_id.date_end
         profile = self._get_statutory_profile()
         if has_opening_balances(profile) and payment_date and profile.opening_ytd_year == payment_date.year:
@@ -1887,6 +1893,7 @@ class TTPayrollRunEmployee(models.Model):
             lambda item: item.active
             and item.auto_include
             and item.pay_item_id.code not in attendance_wage_codes
+            and not (item._is_loan() and item.original_balance and not item.remaining_balance)
             and (not item.start_date or item.start_date <= self.run_id.date_end)
             and (not item.end_date or item.end_date >= self.run_id.date_start)
             and (
@@ -1917,6 +1924,7 @@ class TTPayrollRunEmployee(models.Model):
             "statutory_code": pay_item.statutory_code,
             "reference": recurring_item.reference,
             "remaining_balance": recurring_item.remaining_balance,
+            "loan_opening_balance": recurring_item.remaining_balance if recurring_item._is_loan() else 0.0,
             "show_on_payslip": recurring_item.show_on_payslip,
             "note": recurring_item.note,
             "sequence": pay_item.sequence,

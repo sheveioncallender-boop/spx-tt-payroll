@@ -121,6 +121,22 @@ class TTPayrollRunItem(models.Model):
         required=True,
     )
     reference = fields.Char()
+    loan_opening_balance = fields.Monetary(currency_field="currency_id", copy=False, readonly=True)
+    loan_payslip_balance = fields.Monetary(currency_field="currency_id", compute="_compute_loan_payslip_balance",
+                                          inverse="_inverse_loan_payslip_balance")
+
+    @api.depends("loan_opening_balance", "amount", "remaining_balance", "currency_id")
+    def _compute_loan_payslip_balance(self):
+        for item in self:
+            item.loan_payslip_balance = (item.currency_id.round(item.loan_opening_balance - item.amount)
+                                         if item.loan_opening_balance else item.remaining_balance)
+
+    def _inverse_loan_payslip_balance(self):
+        for item in self:
+            if item.loan_opening_balance:
+                raise UserError(_("A scheduled loan balance is calculated from the outstanding balance and instalment."))
+            item.remaining_balance = item.loan_payslip_balance
+
     remaining_balance = fields.Monetary(currency_field="currency_id")
     show_on_payslip = fields.Boolean(default=True)
     payslip_section = fields.Selection(
@@ -167,7 +183,7 @@ class TTPayrollRunItem(models.Model):
         "factor",
         "percentage",
         "base_amount",
-        "manual_amount",
+        "manual_amount", "loan_opening_balance", "currency_id",
     )
     def _compute_amount(self):
         for item in self:
@@ -182,6 +198,8 @@ class TTPayrollRunItem(models.Model):
                 )
             else:
                 item.amount = item.manual_amount
+            if item.loan_opening_balance:
+                item.amount = min(item.currency_id.round(item.amount), item.loan_opening_balance)
 
     @api.onchange("pay_item_id")
     def _onchange_pay_item_id(self):
