@@ -52,6 +52,8 @@ class AccountMove(models.Model):
         if self.filtered(lambda move: move.reversed_entry_id.tt_payroll_run_id):
             raise UserError(_('Create a replacement from the payroll run instead of reversing its reversal.'))
         for move in self.filtered('tt_payroll_run_id'):
+            if move.tt_payroll_run_id.tt_refund_receipt_id or move.tt_payroll_run_id.tt_refund_ids.tt_refund_receipt_id:
+                raise UserError(_('This payroll has a bank-linked refund. Use the original payroll to return any remaining amount.'))
             if move.reversal_move_ids.filtered(lambda rev: rev.state != 'cancel'):
                 raise UserError(_('A reversal already exists for this payroll entry.'))
             if any(line.matched_debit_ids or line.matched_credit_ids for line in move.line_ids):

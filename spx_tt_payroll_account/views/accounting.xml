@@ -34,6 +34,17 @@
             </xpath>
         </field>
     </record>
+    <record id="partial_refund_form" model="ir.ui.view">
+        <field name="name">Record employee refund</field><field name="model">spx.tt.payroll.refund.wizard</field>
+        <field name="arch" type="xml"><form string="Record Employee Refund">
+            <p>Select the employee’s incoming bank transaction. Include the original payroll number in its bank label. Enter the gross earnings returned. Payroll recalculates the deductions, checks the net receipt and posts the difference.</p>
+            <group><field name="run_id"/><field name="company_id" invisible="1"/><field name="currency_id" invisible="1"/>
+                <field name="receipt_id" domain="[('company_id','=',company_id),('amount','&gt;',0)]" options="{'no_create': True}"/>
+                <field name="gross_return"/></group>
+            <footer><button name="action_record" string="Post and Match Refund" type="object" class="btn-primary"/>
+                <button string="Cancel" special="cancel" class="btn-secondary"/></footer>
+        </form></field>
+    </record>
     <record id="run_accounting_form" model="ir.ui.view">
         <field name="name">TT Payroll run accounting</field><field name="model">spx.tt.payroll.run</field>
         <field name="inherit_id" ref="spx_tt_payroll.view_tt_payroll_run_form"/>
@@ -55,6 +66,11 @@
                 <button name="action_tt_remit" string="Register Remittance" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'paid' or not tt_remit_due or tt_ledger_state != 'settled'"/>
                 <button name="action_tt_pay_wages" string="Register Wage Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'posted'"/>
             </xpath>
+            <xpath expr="//button[@name='action_create_supplement']" position="after">
+                <button name="action_tt_partial_refund" type="object" string="Record Employee Refund"
+                    invisible="state != 'paid' or not is_off_cycle or tt_refund_of_id or tt_ledger_state != 'settled'"
+                    groups="spx_tt_payroll.group_tt_payroll_manager"/>
+            </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
                 <button name="action_tt_entries" type="object" class="oe_stat_button" icon="fa-book" invisible="not tt_entry_count" groups="account.group_account_user">
                     <field name="tt_entry_count" widget="statinfo" string="Journal Entries"/>
@@ -75,7 +91,8 @@
                     <p invisible="tt_ledger_state != 'draft'">Open Journal Entries to review and post payroll in Accounting.</p>
                     <p invisible="tt_ledger_state != 'registered'">Match the wage payment to its bank transaction in Accounting.</p>
                     <p invisible="tt_ledger_state != 'review'">Review the wage matches and payment status in Accounting before closing this run.</p>
-                    <p invisible="not tt_refund_of_id">The returned payment is included in payroll totals. The original payroll holds the posted journal reversal and bank matches.</p>
+                    <field name="tt_refund_receipt_id" invisible="not tt_refund_receipt_id"/>
+                    <p invisible="not tt_refund_of_id or tt_refund_receipt_id">The returned payment is included in payroll totals. The original payroll holds the posted journal reversal and bank matches.</p>
                     <p invisible="tt_ledger_state != 'legacy' or tt_refund_of_id">This run was paid before Accounting was connected. Its payroll history has been preserved.</p>
                     <button name="action_tt_liabilities" string="Liabilities and Recoveries" type="object" groups="account.group_account_user" invisible="tt_ledger_state in ('none', 'zero', 'legacy')"/>
                     <button name="action_tt_remit" string="Register Remittance" type="object" groups="account.group_account_user" invisible="state == 'paid' or tt_ledger_state in ('none', 'draft', 'legacy', 'reversed') or not tt_remit_due"/>

@@ -5,24 +5,31 @@ from odoo.exceptions import UserError
 from odoo.addons.spx_tt_payroll.models.calculation_security import INTERNAL, WORKFLOW
 
 
+REFUND_LINKS = {'tt_refund_of_id', 'tt_refund_ids', 'tt_refund_receipt_id'}
+STATUTORY = {'paye': 'deduction', 'employee_nis': 'deduction', 'health_surcharge': 'deduction', 'employer_nis': 'employer'}
+
+
 class PayrollRefund(models.Model):
     _inherit = 'spx.tt.payroll.run'
 
     tt_refund_of_id = fields.Many2one('spx.tt.payroll.run', string='Refund of payroll',
         readonly=True, copy=False, index=True, check_company=True, ondelete='restrict')
     tt_refund_ids = fields.One2many('spx.tt.payroll.run', 'tt_refund_of_id', string='Payroll correction', readonly=True)
-    _unique_refund = models.Constraint('UNIQUE(tt_refund_of_id)', 'A refund correction already exists for this payroll.')
+    tt_refund_receipt_id = fields.Many2one('account.bank.statement.line', string='Employee bank return',
+        readonly=True, copy=False, check_company=True, ondelete='restrict')
+    _full_refund = models.UniqueIndex('(tt_refund_of_id) WHERE tt_refund_receipt_id IS NULL')
+    _unique_receipt = models.Constraint('UNIQUE(tt_refund_receipt_id)', 'This bank return is already in payroll.')
 
     @api.model_create_multi
     def create(self, vals_list):
         if self.env.context.get('tt_payroll_internal_write') is not INTERNAL and (
-                any({'tt_refund_of_id', 'tt_refund_ids'} & v.keys() for v in vals_list)
-                or any(self.env.context.get('default_' + key) for key in ('tt_refund_of_id', 'tt_refund_ids'))):
+                any(REFUND_LINKS & v.keys() for v in vals_list)
+                or any(self.env.context.get('default_' + key) for key in REFUND_LINKS)):
             raise UserError(_('Record the refund from its paid additional payroll.'))
         return super().create(vals_list)
 
     def write(self, values):
-        if {'tt_refund_of_id', 'tt_refund_ids'} & values.keys():
+        if REFUND_LINKS & values.keys():
             raise UserError(_('The link between a payroll and its refund is permanent.'))
         return super().write(values)
 
@@ -48,7 +55,7 @@ class PayrollRefund(models.Model):
         return super()._report_status_label(labels)
 
     def _workflow_step(self):
-        if self.tt_refund_of_id or self.tt_refund_ids:
+        if self.tt_refund_of_id or (self.tt_refund_ids and not self.tt_refund_ids.tt_refund_receipt_id):
             return _('Refund recorded'), False
         if self.state == 'paid' and self.is_off_cycle and self.tt_ledger_state == 'reversed':
             return _('Record Payroll Refund'), 'spx_tt_payroll.group_tt_payroll_manager'
@@ -85,12 +92,23 @@ class PayrollRefund(models.Model):
                         returned |= bank
         return returned
 
-    def action_tt_record_refund(self):
+    def _check_refund_access(self):
         self.ensure_one()
         if not (self.env.user.has_group('spx_tt_payroll.group_tt_payroll_manager') and
                 self.env.user.has_group('account.group_account_user')):
             raise UserError(_('Payroll Manager and Accounting access are required to record a refund.'))
         self._lock_calculation()
+
+    def _refund_original_lines(self):
+        employees = self.employee_line_ids.filtered(lambda line: line.review_state not in ('on_hold', 'excluded'))
+        items = employees.item_line_ids.filtered(lambda item: not self.currency_id.is_zero(item.amount))
+        if not items or any(i.amount < 0 or (i.category != 'earning' and STATUTORY.get(i.statutory_code) != i.category)
+                            for i in items):
+            raise UserError(_('Review loan recoveries and other non-statutory deductions separately.'))
+        return employees
+
+    def action_tt_record_refund(self):
+        self._check_refund_access()
         if self.tt_refund_ids:
             return self.action_tt_open_refund()
         move = self._tt_latest_entry()
@@ -98,10 +116,14 @@ class PayrollRefund(models.Model):
         if (not self.is_off_cycle or not self.regular_run_id or self.state != 'paid' or self.tt_refund_of_id
                 or move.state != 'posted' or len(reversal) != 1 or self.currency_id != self.company_id.currency_id):
             raise UserError(_('Open a paid additional payroll with its posted accounting reversal.'))
-        employees = self.employee_line_ids.filtered(lambda l: l.review_state not in ('on_hold', 'excluded'))
-        items = employees.item_line_ids.filtered(lambda i: not self.currency_id.is_zero(i.amount))
-        if not items or any(i.category != 'earning' or i.amount < 0 for i in items):
-            raise UserError(_('A refund involving deductions or employer charges requires a statutory or recovery correction.'))
+        employees = self._refund_original_lines()
+        remittances = move.line_ids.filtered(lambda l: l.tt_payroll_role == 'remit')
+        if any(line.tt_registered_payment_ids.filtered(lambda p: p.state not in ('canceled', 'rejected'))
+               or (self._tt_counterparts(line) and self._tt_counterparts(line).move_id != reversal)
+               for line in remittances):
+            raise UserError(_('A remittance was paid. Record the authority repayment or credit separately.'))
+        if any(line.net_pay <= 0 and line.gross_pay for line in employees):
+            raise UserError(_('Review zero-net and negative-net employees separately.'))
         receipts = self._refund_bank_evidence(move, reversal)
         dates = set(receipts.mapped('date'))
         if len(dates) != 1:
@@ -109,14 +131,7 @@ class PayrollRefund(models.Model):
         refund_date = dates.pop()
         if any(s.date.year != self.payment_date.year for s in receipts):
             raise UserError(_('A prior-year refund requires a statutory amendment review.'))
-        # No approval, payment, posting or reversal API is called. The original is immutable.
-        model = self.env[self._name].with_context({}, skip_tt_payroll_auto_load=True,
-            allowed_company_ids=[self.company_id.id], tt_payroll_internal_write=INTERNAL)
-        correction = model.create({'tt_refund_of_id': self.id, 'regular_run_id': self.regular_run_id.id,
-            'company_id': self.company_id.id, 'pay_frequency_id': self.pay_frequency_id.id,
-            'department_id': self.department_id.id, 'payroll_group_id': self.payroll_group_id.id,
-            'date_start': self.date_start, 'date_end': self.date_end, 'payment_date': refund_date,
-            'supplement_reason': _('Refund of %s', self.name)})
+        correction = self._new_refund(refund_date)
         for original in employees.filtered(lambda l: l.net_pay > 0):
             correction._refund_employee(original)
         if self.currency_id.compare_amounts(correction.net_pay, -self.net_pay):
@@ -128,6 +143,16 @@ class PayrollRefund(models.Model):
         self._record_change(_('Employee refund recorded'), evidence)
         correction._record_change(_('Payroll refund linked to Accounting'), evidence)
         return self.action_tt_open_refund()
+
+    def _new_refund(self, refund_date, receipt=None):
+        model = self.env[self._name].with_context({}, skip_tt_payroll_auto_load=True,
+            allowed_company_ids=[self.company_id.id], tt_payroll_internal_write=INTERNAL)
+        return model.create({'tt_refund_of_id': self.id, 'regular_run_id': self.regular_run_id.id,
+            'tt_refund_receipt_id': receipt.id if receipt else False,
+            'company_id': self.company_id.id, 'pay_frequency_id': self.pay_frequency_id.id,
+            'department_id': self.department_id.id, 'payroll_group_id': self.payroll_group_id.id,
+            'date_start': self.date_start, 'date_end': self.date_end, 'payment_date': refund_date,
+            'supplement_reason': _('Refund of %s', self.name)})
 
     def _refund_employee(self, original):
         line = self.env['spx.tt.payroll.run.employee'].create({
@@ -141,7 +166,7 @@ class PayrollRefund(models.Model):
                 'calculation_method': 'manual', 'manual_amount': -item.amount, 'one_off': item.one_off,
                 'exclude_from_paye': item.exclude_from_paye, 'nis_applicable': item.nis_applicable,
                 'taxable': item.taxable, 'show_on_payslip': item.show_on_payslip, 'reference': original.run_id.name,
-                'sequence': item.sequence})
+                'statutory_code': item.statutory_code, 'source': item.source, 'sequence': item.sequence})
         self.env['spx.tt.payroll.run.item'].create(values)
         identity = deepcopy(original._payslip_identity())
         nis = deepcopy(original._nis_reporting_data())

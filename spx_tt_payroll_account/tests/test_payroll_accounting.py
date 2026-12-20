@@ -321,3 +321,86 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         self.assertEqual(correction.employee_line_ids._get_payslip_report_values()['payment_state'], 'Refund received')
         with self.assertRaises(UserError):
             correction.write({'tt_refund_of_id': False})
+
+    def _bonus(self, base, amount):
+        supplement = self.env['spx.tt.payroll.run'].create({
+            'regular_run_id': base.id, 'pay_frequency_id': self.env.ref('spx_tt_payroll.pay_frequency_off_cycle').id,
+            'date_start': base.date_start, 'date_end': base.date_end, 'payment_date': base.payment_date,
+            'supplement_reason': 'QA taxable bonus'})
+        self.env['spx.tt.payroll.run.item'].create({'run_employee_id': supplement.employee_line_ids.id,
+            'pay_item_id': self.env.ref('spx_tt_payroll.pay_item_bonus').id,
+            'calculation_method': 'manual', 'manual_amount': amount})
+        supplement.action_calculate()
+        return supplement
+
+    def _pay_bonus(self, base):
+        source = self._bonus(base, 20000)
+        line = source.employee_line_ids
+        line.action_confirm_supplement()
+        line.action_mark_reviewed()
+        source.action_approve()
+        source.tt_entry_ids.action_post()
+        payment = self.register(source.action_tt_pay_wages())
+        self.match_bank(payment)
+        source.action_mark_paid()
+        self.assertGreater(line.paye_amount, 0)
+        self.assertGreater(line.employee_nis_amount, 0)
+        return source, payment
+
+    def test_returned_taxed_bonus_preserves_ytd_and_single_reversal(self):
+        base, regular = self.full_pay()
+        base.action_approve()
+        source, payment = self._pay_bonus(base)
+        original = source.employee_line_ids
+        snapshot = original.locked_summary
+        entry = source.tt_entry_ids
+        wage = entry.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
+        wage.remove_move_reconcile()
+        reversal = entry._reverse_moves([{'date': entry.date}], cancel=True)
+        receipt = self.env['account.bank.statement.line'].create({
+            'journal_id': payment.journal_id.id, 'date': source.payment_date, 'partner_id': payment.partner_id.id,
+            'payment_ref': source.name, 'amount': source.net_pay, 'counterpart_account_id': wage.account_id.id})
+        (receipt._seek_for_lines()[2] | payment._seek_for_lines()[1]).reconcile()
+        count = self.env['account.move'].search_count([])
+        refund = self.env[source._name].browse(source.action_tt_record_refund()['res_id'])
+        self.assertEqual(entry.reversal_move_ids, reversal)
+        self.assertEqual(self.env['account.move'].search_count([]), count)
+        for field in ('gross_pay', 'net_pay', 'paye_amount', 'employee_nis_amount', 'employer_nis_amount'):
+            self.assertAlmostEqual(refund.employee_line_ids[field], -original[field])
+        self.assertEqual(refund.employee_line_ids.locked_summary['ytd']['net'], regular.locked_summary['ytd']['net'])
+        self.assertEqual(original.locked_summary, snapshot)
+
+    def test_partial_taxed_refund_recalculates_retained_bonus_and_matches_bank(self):
+        base, regular = self.full_pay()
+        base.action_approve()
+        retained = self._bonus(base, 100).employee_line_ids
+        source, payment = self._pay_bonus(base)
+        original = source.employee_line_ids
+        snapshot = original.locked_summary
+        net_received = source.currency_id.round(source.net_pay - retained.net_pay)
+        receipt = self.env['account.bank.statement.line'].create({
+            'journal_id': payment.journal_id.id, 'date': source.payment_date, 'partner_id': payment.partner_id.id,
+            'payment_ref': 'Returned part of ' + source.name, 'amount': net_received})
+        wizard = self.env['spx.tt.payroll.refund.wizard'].create({
+            'run_id': source.id, 'receipt_id': receipt.id, 'gross_return': 19999})
+        with self.assertRaisesRegex(UserError, 'net refund'), self.env.cr.savepoint():
+            wizard.action_record()
+        wizard.gross_return = 19900
+        correction = self.env[source._name].browse(wizard.action_record()['res_id'])
+        self.assertEqual(wizard.action_record()['res_id'], correction.id)
+        self.assertTrue(receipt.is_reconciled)
+        self.assertEqual(correction.tt_entry_ids.state, 'posted')
+        self.assertFalse(source.tt_entry_ids.reversal_move_ids)
+        self.assertEqual(original.locked_summary, snapshot)
+        result = correction.employee_line_ids
+        for field in ('gross_pay', 'paye_amount', 'employee_nis_amount', 'employer_nis_amount', 'net_pay'):
+            self.assertAlmostEqual(original[field] + result[field], retained[field])
+        self.assertAlmostEqual(result.locked_summary['ytd']['net'], regular.net_pay + retained.net_pay)
+        self.assertAlmostEqual(source.tt_remit_due, retained.total_deductions + retained.employer_contribution_total)
+        self.assertAlmostEqual(source.tt_wages_due, 0.0)
+        self.assertTrue(all(l.reconciled for l in correction.tt_entry_ids.line_ids if l.tt_payroll_role in ('remit','net')))
+        report = self.env['spx.tt.payroll.reporting'].create({
+            'company_id': base.company_id.id, 'currency_id': base.currency_id.id,
+            'date_from': base.payment_date, 'date_to': receipt.date,
+            'run_ids': [Command.set((base | source | correction).ids)]})
+        self.assertAlmostEqual(report._report_data()['totals']['net'], regular.net_pay + retained.net_pay)

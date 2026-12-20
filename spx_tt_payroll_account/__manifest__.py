@@ -1,6 +1,6 @@
 {
     'name': 'TT Payroll Accounting',
-    'version': '19.0.1.0.6',
+    'version': '19.0.1.0.7',
     'summary': 'Post TT payroll and settle employee and statutory liabilities in Accounting',
     'author': 'Spxcorp Limited',
     'license': 'LGPL-3',
