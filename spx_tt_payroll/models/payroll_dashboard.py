@@ -552,7 +552,7 @@ class TTPayrollDashboard(models.TransientModel):
                     "form",
                 )
             ],
-            "context": {"default_company_id": self.company_id.id},
+            "context": {"default_company_id": self.company_id.id, "default_guided_run": True},
             "target": "current",
         }
 

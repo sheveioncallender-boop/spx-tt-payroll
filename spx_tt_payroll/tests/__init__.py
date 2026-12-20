@@ -23,3 +23,4 @@ from . import test_earnings_history
 from . import test_payroll_comparison
 from . import test_attendance_reconciliation
 from . import test_item_breakdown
+from . import test_guided_run

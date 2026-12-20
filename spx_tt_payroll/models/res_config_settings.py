@@ -6,6 +6,9 @@ class ResConfigSettings(models.TransientModel):
 
     _inherit = "res.config.settings"
 
+    tt_week_start = fields.Date(related="company_id.tt_week_start", readonly=False)
+    tt_fortnight_start = fields.Date(related="company_id.tt_fortnight_start", readonly=False)
+
     tt_nis_employer_number = fields.Char(related='company_id.tt_nis_employer_number', readonly=False)
     tt_nis_service_centre = fields.Char(related='company_id.tt_nis_service_centre', readonly=False)
 

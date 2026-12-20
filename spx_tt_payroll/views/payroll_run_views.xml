@@ -69,42 +69,26 @@
             <form string="Payroll Run" class="o_tt_payroll_run_form">
                 <header>
                     <field name="is_off_cycle" invisible="1"/>
-                    <button name="action_load_employees" type="object" string="Generate Payroll"
-                            class="btn-primary" invisible="state not in ['draft', 'attendance_review']"
+                    <field name="guided_run" invisible="1"/>
+                    <field name="pending_attendance" invisible="1"/>
+                    <field name="pending_reviews" invisible="1"/>
+                    <field name="existing_run_url" class="btn btn-outline-primary" widget="url" text="Open Existing Run" options="{'website_path': True}" readonly="1" invisible="not existing_run_url"/>
+                    <button name="action_generate_payroll" type="object" string="Generate Payroll" class="btn-primary"
+                            invisible="state != 'draft' or existing_run_url or (is_off_cycle and employee_count)"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_refresh_attendance" type="object" string="Refresh Attendance &amp; Time Off" help="Pull the latest native Odoo clockings and approved Time Off. Pay is recalculated and attendance confirmation and employee review must be completed again."
-                            invisible="is_off_cycle or state not in ['attendance_review', 'calculated'] or not employee_count"
+                    <widget name="tt_payroll_employee_step" invisible="is_off_cycle or state != 'attendance_review' or not pending_attendance"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_clear_employees" type="object" string="Clear Employees"
-                            invisible="state not in ['draft', 'attendance_review'] or not employee_count"
-                            confirm="Remove all employees and their current calculations from this draft payroll?"
+                    <button name="action_calculate" type="object" string="Calculate Payroll" class="btn-primary"
+                            invisible="not ((state == 'attendance_review' and (is_off_cycle or not pending_attendance)) or (state == 'draft' and is_off_cycle and employee_count))"
                             groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_calculate" type="object" string="Calculate"
-                            class="btn-primary" invisible="state not in ['draft', 'attendance_review', 'calculated']"
-                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_print_payslips" type="object" string="Print Payslips" icon="fa-print"
-                            invisible="not employee_line_ids"
-                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_submit_for_review" type="object" string="Submit for Review"
-                            class="btn-primary" invisible="state != 'calculated'"
-                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_approve" type="object" string="Approve"
-                            class="btn-primary" invisible="state not in ['calculated', 'under_review']"
-                            groups="spx_tt_payroll.group_tt_payroll_manager"/>
-                    <button name="action_create_supplement" type="object" string="Additional Payment"
-                            invisible="is_off_cycle or state not in ['approved', 'paid']"
-                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
-                    <button name="action_mark_paid" type="object" string="Mark Paid"
-                            class="btn-primary" invisible="state != 'approved'"
-                            groups="spx_tt_payroll.group_tt_payroll_manager"/>
-                    <button name="action_reset_to_draft" type="object" string="Reset to Draft"
-                            invisible="state not in ['attendance_review', 'calculated', 'under_review']"
-                            confirm="Return this payroll run to Draft?"
-                            groups="spx_tt_payroll.group_tt_payroll_manager"/>
-                    <button name="action_cancel" type="object" string="Cancel"
-                            invisible="state in ['approved', 'paid', 'cancelled']"
-                            confirm="Cancel this payroll run?"
-                            groups="spx_tt_payroll.group_tt_payroll_manager"/>
+                    <widget name="tt_payroll_employee_step" options="{'review': True}" invisible="state != 'calculated' or not pending_reviews"
+                            groups="spx_tt_payroll.group_tt_payroll_reviewer"/>
+                    <button name="action_submit_for_review" type="object" string="Submit for Review" class="btn-primary"
+                            invisible="state != 'calculated' or pending_reviews" groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                    <button name="action_approve" type="object" string="Approve Payroll" class="btn-primary"
+                            invisible="state != 'under_review'" groups="spx_tt_payroll.group_tt_payroll_manager"/>
+                    <button name="action_mark_paid" type="object" string="Mark Paid" class="btn-primary"
+                            invisible="state != 'approved'" groups="spx_tt_payroll.group_tt_payroll_manager"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,attendance_review,calculated,under_review,approved,paid"/>
                 </header>
@@ -165,7 +149,10 @@
 
                     <notebook>
                         <page string="Employees" name="employees">
-                            <field name="employee_line_ids" readonly="state in ['approved', 'paid', 'cancelled']">
+                            <field name="preview_employee_ids" invisible="is_off_cycle or state != 'draft' or employee_count" readonly="1">
+                                <list create="0" edit="0" delete="0"><field name="name" string="Employee"/><field name="department_id"/><field name="tt_pay_frequency_id" string="Pay Frequency"/></list>
+                            </field>
+                            <field name="employee_line_ids" invisible="state == 'draft' and not is_off_cycle and not employee_count" readonly="state in ['approved', 'paid', 'cancelled']">
                                 <list editable="bottom" delete="false">
                                     <field name="id" column_invisible="True"/>
                                     <field name="employee_id" readonly="id"/>
@@ -173,7 +160,7 @@
                                     <field name="department_id" optional="hide" readonly="1"/>
                                     <field name="pay_basis" optional="hide" readonly="1"/>
                                     <field name="pay_frequency_id" optional="hide" readonly="1"/>
-                                    <field name="scheduled_hours" column_invisible="parent.is_off_cycle" string="Payroll Expected Hours" optional="hide" readonly="1"/>
+                                    <field name="scheduled_hours" column_invisible="parent.is_off_cycle" string="Expected Hours" optional="show" readonly="1"/>
                                     <field name="actual_worked_hours" column_invisible="parent.is_off_cycle" string="Clocked Hours" optional="show" readonly="1"/>
                                     <field name="payable_hours" column_invisible="parent.is_off_cycle" string="Payable Hours" optional="show" readonly="1"/>
                                     <field name="attendance_adjustment_hours" column_invisible="parent.is_off_cycle" string="Approved Hours Adjustment" optional="hide" readonly="1"/>
@@ -191,6 +178,11 @@
                                            decoration-success="display_status == 'reviewed'"
                                            decoration-warning="display_status == 'on_hold'"
                                            decoration-muted="display_status == 'excluded'"/>
+                                    <button name="action_open_attendances" type="object" string="Clockings"
+                                            column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'"/>
+                                    <button name="action_open_hours_adjustment_wizard" type="object" string="Adjust Hours"
+                                            column_invisible="parent.is_off_cycle or parent.state != 'attendance_review'"
+                                            groups="spx_tt_payroll.group_tt_payroll_officer"/>
                                     <button name="action_confirm_attendance" type="object" string="Confirm Attendance"
                                             column_invisible="parent.is_off_cycle or parent.state in ['approved', 'paid', 'cancelled']"
                                             invisible="not id or not attendance_row_can_confirm"
@@ -228,6 +220,17 @@
                                     <field name="monday_count" readonly="1"/>
                                     <field name="period_week_count" readonly="1"/>
                                 </group>
+                            </group>
+                        </page>
+                        <page string="Actions" name="run_actions" invisible="not id">
+                            <group>
+                                <button name="action_refresh_attendance" type="object" string="Refresh Attendance and Time Off" invisible="is_off_cycle or state not in ['attendance_review', 'calculated'] or not employee_count" groups="spx_tt_payroll.group_tt_payroll_officer" confirm="Refresh clockings and time off? Attendance and employee reviews will need confirming again."/>
+                                <button name="action_generate_payroll" type="object" string="Load Additional Eligible Employees" invisible="state != 'attendance_review'" groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                                <button name="action_clear_employees" type="object" string="Clear Employees" invisible="state not in ['draft', 'attendance_review'] or not employee_count" confirm="Remove all employee calculations from this draft?" groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                                <button name="action_print_payslips" type="object" string="Print Payslips" invisible="not employee_count" groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                                <button name="action_create_supplement" type="object" string="Additional Payment" invisible="is_off_cycle or state not in ['approved','paid']" groups="spx_tt_payroll.group_tt_payroll_officer"/>
+                                <button name="action_reset_to_draft" type="object" string="Reset to Draft" invisible="state not in ['attendance_review','calculated','under_review']" confirm="Return this payroll to Draft?" groups="spx_tt_payroll.group_tt_payroll_manager"/>
+                                <button name="action_cancel" type="object" string="Cancel Run" invisible="state in ['approved','paid','cancelled']" confirm="Cancel this payroll run?" groups="spx_tt_payroll.group_tt_payroll_manager"/>
                             </group>
                         </page>
                         <page string="Notes" name="notes">
@@ -703,6 +706,7 @@
         <field name="name">Payroll Runs</field>
         <field name="res_model">spx.tt.payroll.run</field>
         <field name="view_mode">list,form</field>
+        <field name="context">{'default_guided_run': True}</field>
         <field name="search_view_id" ref="view_tt_payroll_run_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Create a payroll run</p>

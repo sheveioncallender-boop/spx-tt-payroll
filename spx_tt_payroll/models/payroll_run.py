@@ -293,7 +293,10 @@ class TTPayrollRun(models.Model):
         # available to add any employees who become eligible afterwards.
         if not self.env.context.get("skip_tt_payroll_auto_load"):
             for run in runs:
-                run._load_eligible_employees(silent=True, change_state=False)
+                if run.guided_run and not run.is_off_cycle:
+                    run._guard_generation()
+                else:
+                    run._load_eligible_employees(silent=True, change_state=False)
         return runs
 
     def write(self, vals):
@@ -335,7 +338,7 @@ class TTPayrollRun(models.Model):
         ]
         if self.payroll_group_id:
             domain.append(("tt_payroll_group_id", "=", self.payroll_group_id.id))
-        elif self.pay_frequency_id and self.pay_frequency_id.code != "OFF_CYCLE":
+        if self.pay_frequency_id and self.pay_frequency_id.code != "OFF_CYCLE":
             domain.append(("tt_pay_frequency_id", "=", self.pay_frequency_id.id))
         if self.department_id:
             domain.append(("department_id", "=", self.department_id.id))

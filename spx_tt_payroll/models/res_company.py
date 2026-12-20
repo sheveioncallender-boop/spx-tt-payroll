@@ -4,6 +4,9 @@ from odoo import fields, models
 class ResCompany(models.Model):
     _inherit = "res.company"
 
+    tt_week_start = fields.Date(string="Weekly cycle reference date")
+    tt_fortnight_start = fields.Date(string="Fortnightly cycle reference date")
+
     tt_nis_employer_number = fields.Char(string='Employer NIS Registration Number')
     tt_nis_service_centre = fields.Char(string='NIB Service Centre Code')
 
