@@ -18,7 +18,7 @@ class PayrollRun(models.Model):
     tt_ledger_state = fields.Selection([
         ('none', 'No entry'), ('legacy', 'Historical payroll'), ('zero', 'Zero payroll'), ('draft', 'Draft entry'),
         ('posted', 'Wages outstanding'), ('registered', 'Awaiting settlement'), ('settled', 'Wages settled'),
-        ('reversed', 'Reversal'), ('review', 'Review settlement'),
+        ('reversed', 'Reversal'), ('review', 'Review settlement'), ('rejected', 'Rejected wage payment'),
     ], string='Accounting status', compute='_compute_accounting', compute_sudo=True)
 
     tt_remit_pending_bank = fields.Boolean(compute='_compute_accounting', compute_sudo=True)
@@ -64,6 +64,8 @@ class PayrollRun(models.Model):
                 return _('Review Journal Entry'), 'account.group_account_user'
             if ledger == 'posted':
                 return _('Register Wage Payment'), 'account.group_account_user'
+            if ledger == 'rejected':
+                return _('Reopen Rejected Wages'), 'account.group_account_user'
             if ledger == 'registered':
                 return _('Reconcile Wage Payment'), 'account.group_account_user'
             if ledger == 'reversed' or (ledger == 'none' and self.state == 'approved'):
@@ -104,10 +106,27 @@ class PayrollRun(models.Model):
     def _tt_counterparts(lines):
         return lines.matched_debit_ids.debit_move_id | lines.matched_credit_ids.credit_move_id
 
+    def _tt_rejected_wage_payments(self, wages):
+        payments = wages.tt_registered_payment_ids._tt_wage_transfers()
+        return payments.filtered(lambda p: p.state == 'rejected' and p.move_id.state == 'posted'
+                                 and not p.move_id.reversal_move_ids.filtered(lambda r: r.state == 'posted'))
+
+    def action_tt_reopen_rejected_wages(self):
+        self.ensure_one()
+        self.check_access('read')
+        if not self.env.user.has_group('account.group_account_user'):
+            raise UserError(_('An accountant must reopen the rejected wage payment.'))
+        wages = self._tt_latest_entry().line_ids.filtered(lambda l: l.tt_payroll_role == 'net')
+        payments = self._tt_rejected_wage_payments(wages)
+        payments.check_access('write')
+        payments._tt_reopen_rejected_wages()
+        return True
+
     @api.depends('state', 'tt_entry_ids.state', 'tt_entry_ids.reversal_move_ids.state',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.move_id.line_ids.amount_residual_currency',
                  'tt_entry_ids.line_ids.matched_debit_ids.debit_move_id.move_id.origin_payment_id.move_id.line_ids.amount_residual_currency',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.state',
+                 'tt_entry_ids.line_ids.tt_registered_payment_ids.move_id.reversal_move_ids.state',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.is_reconciled',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.is_matched',
                  'tt_entry_ids.line_ids.tt_registered_payment_ids.reconciled_statement_line_ids',
@@ -127,6 +146,11 @@ class PayrollRun(models.Model):
             run.tt_payment_count = len(run._tt_counterparts(wages | remit).move_id.origin_payment_id | (wages | remit).tt_registered_payment_ids)
             run.tt_wages_due = -sum(wages.mapped('amount_residual_currency')) if move.state == 'posted' else 0
             run.tt_remit_due = -sum(min(0, value) for value in remit.mapped('amount_residual_currency')) if move.state == 'posted' else 0
+            rejected = run._tt_rejected_wage_payments(wages) if move.state == 'posted' else self.env['account.payment']
+            if rejected:
+                # Their original postings can still mask wages owed until Finance reopens them.
+                matches = wages.matched_debit_ids.filtered(lambda m: m.debit_move_id.move_id.origin_payment_id in rejected)
+                run.tt_wages_due += sum(matches.mapped('credit_amount_currency'))
             if not move:
                 state = 'legacy' if run.state == 'paid' else 'none'
                 if run.state == 'approved' and not run._tt_has_amounts():
@@ -135,6 +159,8 @@ class PayrollRun(models.Model):
                 state = 'reversed'
             elif move.state == 'draft':
                 state = 'draft'
+            elif rejected:
+                state = 'rejected'
             elif any(not l.reconciled for l in wages):
                 state = 'review' if run.state == 'paid' or wages._tt_has_unapplied_payment() else 'posted'
             else:
@@ -298,6 +324,8 @@ class PayrollRun(models.Model):
         if move.state != 'posted' or move.reversal_move_ids.filtered(lambda m: m.state != 'cancel'):
             raise UserError(_('Post the payroll journal entry before registering payment.'))
         lines = move.line_ids.filtered(lambda l: l.tt_payroll_role == role and not l.reconciled and (role != 'remit' or l.credit))
+        if role == 'net' and self._tt_rejected_wage_payments(move.line_ids.filtered(lambda l: l.tt_payroll_role == 'net')):
+            raise UserError(_('Reopen the rejected wage payment before registering its replacement.'))
         if not lines:
             raise UserError(_('There are no outstanding amounts to pay.'))
         if lines._tt_has_unapplied_payment():

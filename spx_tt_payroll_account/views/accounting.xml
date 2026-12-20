@@ -78,6 +78,7 @@
                         invisible="state != 'paid' or not is_off_cycle or tt_ledger_state != 'reversed' or tt_refund_ids"
                         confirm="Record the matched bank refund as a payroll correction? The original payslip is retained. Accounting has already posted the reversal."/>
                 <button name="action_tt_open_refund" string="View Payroll Refund" type="object" invisible="not tt_refund_ids"/>
+                <button name="action_tt_reopen_rejected_wages" string="Reopen Rejected Wages" type="object" class="btn-primary" groups="account.group_account_user" invisible="state not in ('approved', 'paid') or tt_ledger_state != 'rejected'"/>
                 <button name="action_tt_bank_matching" string="Reconcile Wage Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'registered'"/>
                 <button name="action_tt_bank_matching" string="Reconcile Remittance" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'paid' or not tt_remit_pending_bank or tt_remit_due"/>
                 <button name="action_tt_payments" string="Review Bank Payment" type="object" class="btn-primary" groups="account.group_account_user" invisible="state != 'approved' or tt_ledger_state != 'review'"/>
@@ -108,6 +109,7 @@
                         <field name="tt_applied_credit" invisible="not tt_applied_credit"/>
                         <field name="tt_remit_due" invisible="tt_ledger_state in ('none', 'legacy', 'draft', 'reversed')"/></group></group>
                     <p invisible="tt_ledger_state != 'draft'">Open Journal Entries to review and post payroll in Accounting.</p>
+                    <p invisible="tt_ledger_state != 'rejected'">Reopen the rejected payment to restore the wage payable before issuing a replacement.</p>
                     <p invisible="tt_ledger_state != 'registered'">Match the wage payment to its bank transaction in Accounting.</p>
                     <p invisible="tt_ledger_state != 'review'">Review the wage matches and payment status in Accounting before closing this run.</p>
                     <field name="tt_refund_receipt_id" invisible="not tt_refund_receipt_id"/>

@@ -105,6 +105,45 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         self.assertAlmostEqual(run.tt_remit_due, 0)
         self.assertEqual(run.tt_payment_count, len(first | last | remittances))
 
+    def test_rejected_wage_reopens_once_without_disturbing_accepted_payment(self):
+        run, employee = self.full_pay()
+        run.action_approve()
+        run.tt_entry_ids.action_post()
+        accepted = self.register(run.action_tt_pay_wages(), 100)
+        accepted_stmt = self.match_bank(accepted)
+        rejected = self.register(run.action_tt_pay_wages())
+        owing = employee.net_pay - 100
+        # Existing Odoo rejections (before the payroll integration) left the posting intact.
+        rejected.state = 'rejected'
+        self.assertEqual(run.tt_ledger_state, 'rejected')
+        self.assertAlmostEqual(run.tt_wages_due, owing)
+        with self.assertRaises(UserError):
+            run.action_mark_paid()
+        run.action_tt_reopen_rejected_wages()
+        run.action_tt_reopen_rejected_wages()
+        self.assertEqual(len(rejected.move_id.reversal_move_ids), 1)
+        self.assertEqual(rejected.move_id.reversal_move_ids.state, 'posted')
+        self.assertEqual(run.tt_ledger_state, 'posted')
+        self.assertEqual(rejected.state, 'rejected')
+        self.assertAlmostEqual(run.tt_wages_due, owing)
+        retry = self.register(run.action_tt_pay_wages())
+        self.assertAlmostEqual(retry.amount, owing)
+        retry.action_reject()
+        self.assertEqual(retry.state, 'rejected')
+        self.assertEqual(len(retry.move_id.reversal_move_ids), 1)
+        self.assertAlmostEqual(run.tt_wages_due, owing)
+        replacement = self.register(run.action_tt_pay_wages())
+        self.match_bank(replacement)
+        self.assertEqual(accepted.reconciled_statement_line_ids, accepted_stmt)
+        self.assertFalse(rejected.reconciled_statement_line_ids)
+        self.assertAlmostEqual(run.tt_wages_due, 0)
+        self.assertAlmostEqual(run.tt_wages_bank, 0)
+        self.assertEqual(run.tt_ledger_state, 'settled')
+        with self.assertRaisesRegex(UserError, 'bank match'), self.env.cr.savepoint():
+            replacement.action_reject()
+        run.action_mark_paid()
+        self.assertEqual(run.state, 'paid')
+
     def test_mapping_failure_rolls_back_and_reversal_allows_one_replacement(self):
         run, _employee = self.full_pay()
         rule = self.cfg.rule_ids.filtered(lambda r: r.pay_item_id.statutory_code == 'employer_nis')
