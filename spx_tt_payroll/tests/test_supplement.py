@@ -190,7 +190,12 @@ class TestPayrollSupplement(TransactionCase):
 
 
     def test_new_supplement_accepts_an_employee_selected_inline(self):
-        second = self.employee.copy({'name': 'Second eligible supplement employee'})
+        second = self.env['hr.employee'].create({
+            'name': 'Second eligible supplement employee', 'birthday': '1980-01-01',
+            'company_id': self.env.company.id, 'tt_payroll_status': 'active', 'tt_pay_type': 'monthly',
+            'tt_monthly_salary': 9500, 'tt_pay_frequency_id': self.employee.tt_pay_frequency_id.id,
+            'tt_payment_method': 'cash', 'tt_bir_number': 'TEST-2', 'tt_nis_number': 'TEST-2',
+        })
         base, _employee = self.regular(extra_employee=second)
         action = base.action_create_supplement()
         with Form(self.env['spx.tt.payroll.run'].with_context(action['context'])) as form:
