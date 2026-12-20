@@ -539,6 +539,29 @@ class TestStatutoryValidation(TransactionCase):
         with self.assertRaises(UserError): second.action_mark_reviewed()
         self.assertEqual(first._payslip_summary_values(),saved)
 
+    def test_opening_payslip_breakdown_must_balance_before_review(self):
+        _, line, _ = self.make_pay(start="2026-02-01", end="2026-02-28")
+        profile = self.profile(
+            opening_ytd_year=2026, opening_ytd_date="2026-01-31", opening_period_count=1,
+            opening_taxable_earnings=9900, opening_gross=9900, opening_income=9500,
+            opening_additions=400, opening_paye=450, opening_employee_nis=578.40,
+            opening_health_surcharge=33, opening_loans=100, opening_other_deductions=50,
+            opening_net=8788.60,
+        )
+        def issues():
+            return {item["code"] for item in line._get_attention_items() if item["code"].startswith("opening_")}
+        self.assertEqual(issues(), {"opening_net_mismatch"})
+        with self.assertRaises(UserError):
+            line.action_mark_reviewed()
+        profile.opening_net = 8688.60
+        self.assertFalse(issues())
+        profile.opening_additions = 401
+        self.assertEqual(issues(), {"opening_gross_mismatch"})
+        profile.write({"opening_additions": 400, "opening_taxable_earnings": 10000})
+        self.assertEqual(issues(), {"opening_taxable_gross"})
+        profile.write({"opening_taxable_earnings": 9900, "opening_other_deductions": 8738.60, "opening_net": 0})
+        self.assertFalse(issues())
+
     def test_complete_year_with_bonus_withholds_now_and_preserves_history(self):
         from calendar import monthrange
         lines = self.env['spx.tt.payroll.run.employee']

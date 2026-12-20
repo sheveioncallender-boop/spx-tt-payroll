@@ -1012,6 +1012,26 @@ class TTPayrollRunEmployee(models.Model):
         profile = self._get_statutory_profile()
         if has_opening_balances(profile) and payment_date and profile.opening_ytd_year == payment_date.year:
             cutoff = profile.opening_ytd_date
+            if opening_applies(profile, payment_date):
+                compare = self.currency_id.compare_amounts
+                gross = profile.opening_gross
+                earnings = profile.opening_income + profile.opening_additions
+                deductions = (profile.opening_paye + profile.opening_employee_nis
+                              + profile.opening_health_surcharge + profile.opening_other_deductions
+                              + profile.opening_loans)
+                if gross and compare(profile.opening_taxable_earnings, gross) > 0:
+                    add("opening_taxable_gross", _("Opening taxable earnings exceed gross pay"),
+                        _("Check opening gross and taxable earnings against the previous payroll."),
+                        "statutory_profile", _("Open Statutory Details"), 43)
+                # Legacy statutory-only migrations can lack a payslip breakdown.
+                if earnings and compare(earnings, gross):
+                    add("opening_gross_mismatch", _("Opening wages and additions do not equal gross pay"),
+                        _("Check opening income, additions and gross pay against the previous payroll."),
+                        "statutory_profile", _("Open Statutory Details"), 43)
+                if (earnings or profile.opening_net) and compare(gross - deductions, profile.opening_net):
+                    add("opening_net_mismatch", _("Opening net pay does not balance"),
+                        _("Opening net pay must equal gross pay less PAYE, employee NIS, Health Surcharge, other deductions and loan payments."),
+                        "statutory_profile", _("Open Statutory Details"), 43)
             if not cutoff or cutoff.year != profile.opening_ytd_year:
                 add("opening_cutoff_missing", _("Opening balances need a date"),
                     _("Enter Balances Through in the opening year. Undated opening balances have not been used in this calculation."),

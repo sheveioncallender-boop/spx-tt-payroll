@@ -288,6 +288,7 @@ class TTPayrollRun(models.Model):
                     or _("New")
                 )
         runs = super().create(vals_list)
+        runs._check_company_payroll_enabled()
         # A normal payroll run should be ready for review as soon as it is saved.
         # Employees are loaded silently here; the Generate Payroll button remains
         # available to add any employees who become eligible afterwards.
@@ -300,6 +301,10 @@ class TTPayrollRun(models.Model):
         return runs
 
     def write(self, vals):
+        if vals.get("company_id"):
+            self._check_company_payroll_enabled(self.env["res.company"].browse(vals["company_id"]))
+        if vals.get("state") in ("attendance_review", "calculated", "under_review", "approved"):
+            self._check_company_payroll_enabled()
         protected_setup_fields = {
             "company_id",
             "pay_frequency_id",
@@ -318,6 +323,11 @@ class TTPayrollRun(models.Model):
                         )
                     )
         return super().write(vals)
+
+    def _check_company_payroll_enabled(self, companies=None):
+        for company in self.company_id if companies is None else companies:
+            if not company.tt_payroll_enabled:
+                raise UserError(_("Payroll processing is disabled for %s. Enable TT Payroll in this company's settings to continue.") % company.display_name)
 
     def _check_state(self, allowed_states):
         for run in self:
@@ -349,6 +359,7 @@ class TTPayrollRun(models.Model):
 
     def _load_eligible_employees(self, silent=False, change_state=True):
         self.ensure_one()
+        self._check_company_payroll_enabled()
         if not self.pay_frequency_id:
             if silent:
                 return self.env["spx.tt.payroll.run.employee"]

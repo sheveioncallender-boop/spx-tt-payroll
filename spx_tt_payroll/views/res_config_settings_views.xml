@@ -69,8 +69,8 @@
                     </block>
 
                     <block title="NIS Reporting" name="tt_nis_reporting_settings">
-                        <setting string="Employer NIS Registration" company_dependent="1"><field name="tt_nis_employer_number"/></setting>
-                        <setting string="NIB Service Centre" company_dependent="1"><field name="tt_nis_service_centre"/></setting>
+                        <setting string="Employer NIS Registration" help="Six-digit employer registration number used on NIB reports." company_dependent="1"><field name="tt_nis_employer_number"/></setting>
+                        <setting string="NIB Service Centre" help="Service centre code used on NI184, up to six letters or digits." company_dependent="1"><field name="tt_nis_service_centre"/></setting>
                     </block>
                     <block title="Quick Access" name="tt_payroll_quick_access_settings">
                         <setting id="tt_payroll_dashboard_access_setting"

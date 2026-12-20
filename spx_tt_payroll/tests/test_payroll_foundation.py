@@ -1,3 +1,4 @@
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase
 
 
@@ -15,6 +16,34 @@ class TestTTPayrollFoundation(TransactionCase):
 
     def test_employee_uses_standard_odoo_record(self):
         self.assertEqual(self.employee._name, "hr.employee")
+
+    def test_company_hours_and_nib_settings(self):
+        company = self.env.company
+        for field, value in [
+            ("tt_payroll_default_hours_per_day", -1), ("tt_payroll_default_hours_per_day", 25),
+            ("tt_payroll_default_hours_per_week", 0), ("tt_payroll_default_hours_per_week", 169),
+            ("tt_nis_employer_number", "AB1234"), ("tt_nis_service_centre", "Port of Spain"),
+        ]:
+            with self.subTest(field=field, value=value), self.assertRaises(ValidationError), self.env.cr.savepoint():
+                company.write({field: value})
+        company.write({"tt_payroll_default_hours_per_day": 8, "tt_payroll_default_hours_per_week": 40,
+                       "tt_nis_employer_number": "000004", "tt_nis_service_centre": "QA04"})
+        company.write({"tt_nis_employer_number": False, "tt_nis_service_centre": False})
+
+    def test_company_can_suspend_new_payrolls_and_keep_history(self):
+        runs = self.env["spx.tt.payroll.run"].with_context(skip_tt_payroll_auto_load=True)
+        values = {"company_id": self.env.company.id,
+                  "pay_frequency_id": self.env.ref("spx_tt_payroll.pay_frequency_monthly").id,
+                  "date_start": "2026-04-01", "date_end": "2026-04-30", "payment_date": "2026-04-30"}
+        draft = runs.create(values)
+        self.env.company.tt_payroll_enabled = False
+        with self.assertRaisesRegex(UserError, "disabled"), self.env.cr.savepoint():
+            runs.create(dict(values, date_start="2026-05-01", date_end="2026-05-31", payment_date="2026-05-31"))
+        with self.assertRaisesRegex(UserError, "disabled"):
+            draft._load_eligible_employees()
+        self.assertEqual(draft.state, "draft")
+        self.env.company.tt_payroll_enabled = True
+        draft._check_company_payroll_enabled()
 
     def test_salary_alias_uses_existing_monthly_salary_column(self):
         self.assertEqual(self.employee.tt_pay_basis, "salary")
