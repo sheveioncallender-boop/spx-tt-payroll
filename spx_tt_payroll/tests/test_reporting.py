@@ -297,6 +297,27 @@ class TestPayrollReporting(HttpCase):
         self.assertEqual(initial.report_kind, 'summary')
         self.assertEqual(initial.company_id, self.env.company)
 
+    def test_changed_workspace_period_reaches_prior_reports_and_exports(self):
+        register = self.wizard()
+        register.write({"report_kind": "register", "date_from": "2026-12-01", "date_to": "2026-12-31"})
+
+        def switch(report, kind=None, period=None):
+            return report.browse(report.workspace_render([], kind=kind, period=period)["id"])
+
+        summary = switch(register, "summary")
+        summary.write({"date_from": "2027-06-01", "date_to": "2027-06-30"})
+        june = switch(summary, "register")
+        self.assertEqual((str(june.date_from), str(june.date_to)), ("2027-06-01", "2027-06-30"))
+        annual = switch(june, "annual")
+        self.assertEqual((str(annual.date_from), str(annual.date_to)), ("2027-01-01", "2027-12-31"))
+        nis = switch(annual, "nis")
+        self.assertEqual((nis.date_from, nis.date_to), (june.date_from, june.date_to))
+        history = switch(nis, "summary")
+        self.assertEqual((history.date_from, history.date_to), (june.date_from, june.date_to))
+        year = switch(history, period="last_year")
+        restored = switch(year, "register")
+        self.assertEqual((restored.date_from, restored.date_to), (year.date_from, year.date_to))
+
     def test_workspace_restores_register_after_annual_and_passes_td4_year(self):
         wizard = self.wizard(payroll_status="all")
         wizard.write({"report_kind": "register", "date_from": "2027-02-01", "date_to": "2027-02-28"})

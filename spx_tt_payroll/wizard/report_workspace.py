@@ -15,6 +15,20 @@ class PayrollReportWorkspace(models.TransientModel):
     # The last displayed immutable wizard for each report in this workspace.
     report_scopes = fields.Json(copy=False)
 
+    workspace_date_from = fields.Date(copy=False)
+    workspace_date_to = fields.Date(copy=False)
+
+    def write(self, vals):
+        # A custom period is an explicit change of the workspace reporting period.
+        if {"date_from", "date_to"}.intersection(vals):
+            for wizard in self:
+                values = dict(vals, report_scopes=False,
+                              workspace_date_from=vals.get("date_from", wizard.date_from),
+                              workspace_date_to=vals.get("date_to", wizard.date_to))
+                super(PayrollReportWorkspace, wizard).write(values)
+            return True
+        return super().write(vals)
+
     @api.constrains("search_domain")
     def _check_search_domain(self):
         line_model = self.env["spx.tt.payroll.run.employee"]
@@ -77,6 +91,12 @@ class PayrollReportWorkspace(models.TransientModel):
         if kind:
             values["report_kind"] = kind
         selected = values["report_kind"]
+        start = self.workspace_date_from or self.date_from
+        end = self.workspace_date_to or self.date_to
+        if kind:
+            # Annual statutory and NI184 have their own display periods. Other
+            # reports still start from the operator's chosen period.
+            values.update(date_from=start, date_to=end)
         if period:
             today = fields.Date.context_today(self)
             if period in ("this_month", "last_month"):
@@ -87,7 +107,9 @@ class PayrollReportWorkspace(models.TransientModel):
                 unit = "year"
             else:
                 raise UserError(_("Choose a report period."))
-            values.update(date_from=fields.Date.start_of(anchor, unit), date_to=fields.Date.end_of(anchor, unit))
+            start, end = fields.Date.start_of(anchor, unit), fields.Date.end_of(anchor, unit)
+            values.update(date_from=start, date_to=end, report_scopes=False)
+        values.update(workspace_date_from=start, workspace_date_to=end)
         if kind or period:
             proposed = self.new(values)
             if selected == "comparison":
