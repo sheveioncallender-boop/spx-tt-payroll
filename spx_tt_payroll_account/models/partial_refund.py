@@ -102,7 +102,7 @@ class PartialPayrollRefund(models.Model):
                               net=-line.net_pay, bank=receipt.amount))
         line.with_context(tt_payroll_workflow=WORKFLOW).write({
             'locked_summary': line._payslip_summary_values(), 'attendance_confirmed': True, 'review_state': 'reviewed'})
-        correction._tt_prepare_accrual()
+        correction.sudo().with_company(self.company_id)._tt_prepare_accrual()
         adjustment = correction._tt_latest_entry()
         adjustment.write({'date': receipt.date})
         # Verify the original accounts even if the payroll configuration has changed since payment.
@@ -157,6 +157,19 @@ class PartialPayrollRefund(models.Model):
         after = line._build_nis_reporting_snapshot()
         if not before.get('complete') or not after.get('complete'):
             raise UserError(_('Verify the original weekly NIS allocation before recording this refund.'))
+        booked_weeks = {}
+        for saved_line in original | previous:
+            data = saved_line._nis_reporting_data()
+            if not data.get('complete'):
+                raise UserError(_('Verify the saved weekly NIS allocation on the original payroll and earlier refunds.'))
+            for week in data['weeks']:
+                totals = booked_weeks.setdefault(week['monday'], dict(salary=0, employee=0, employer=0))
+                for key in totals:
+                    totals[key] += week[key]
+        if set(booked_weeks) != {w['monday'] for w in before['weeks']} or any(
+                self.currency_id.compare_amounts(value, week[key]) for week in before['weeks']
+                for key, value in booked_weeks[week['monday']].items()):
+            raise UserError(_('The weekly allocation differs from the original. Review the contribution weeks first.'))
         prior_weeks = {r['monday']: r for r in before['weeks']}
         for week in after['weeks']:
             for key in ('salary', 'employee', 'employer'):
