@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="payroll_backup_form" model="ir.ui.view">
+        <field name="name">spx.tt.payroll.backup.form</field>
+        <field name="model">spx.tt.payroll.backup</field>
+        <field name="arch" type="xml">
+            <form string="Payroll Backup and Restore">
+                <field name="stage" invisible="1"/>
+                <field name="filename" invisible="1"/>
+                <group invisible="stage != 'start'">
+                    <field name="mode" widget="radio" options="{'horizontal': true}"/>
+                </group>
+                <div invisible="stage != 'start' or mode != 'backup'">
+                    <p>Save one encrypted file for all payroll companies. Keep the file and its password somewhere you can access after uninstalling payroll.</p>
+                </div>
+                <div invisible="stage != 'start' or mode != 'restore'">
+                    <p>Choose a saved file from this Odoo database. Restore requires the matching payroll release and the original shared employees and Accounting records.</p>
+                </div>
+                <group invisible="stage != 'start'">
+                    <field name="file" filename="filename" invisible="mode != 'restore'" options="{'accepted_file_extensions': '.ttpay'}"/>
+                    <field name="password" password="True" placeholder="At least 12 characters when creating a backup" autocomplete="new-password"/>
+                </group>
+                <div invisible="stage != 'download'">
+                    <p>Your file is ready. Select the filename to download it before closing this window. You will need your backup password to restore it.</p>
+                    <field name="file" filename="filename" readonly="1"/>
+                </div>
+                <div invisible="stage not in ['ready','same','done']">
+                    <field name="summary" nolabel="1" readonly="1"/>
+                    <p invisible="stage != 'ready'">Payroll and Accounting checks passed. Restore will load the saved payroll records and reconnect them to the existing Odoo records.</p>
+                    <p invisible="stage != 'same'">This payroll already matches the file. Your records are up to date.</p>
+                    <p invisible="stage != 'done'">Payroll has been restored. You can open the payroll dashboard.</p>
+                </div>
+                <footer>
+                    <button name="action_create_file" string="Create Backup File" type="object" class="btn-primary" invisible="stage != 'start' or mode != 'backup'"/>
+                    <button name="action_check_file" string="Check Backup" type="object" class="btn-primary" invisible="stage != 'start' or mode != 'restore'"/>
+                    <button name="action_restore" string="Restore Payroll" type="object" class="btn-primary" invisible="stage != 'ready'" confirm="Restore the saved payroll for every company listed above?"/>
+                    <button string="Close" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_payroll_backup" model="ir.actions.act_window">
+        <field name="name">Payroll Backup and Restore</field><field name="res_model">spx.tt.payroll.backup</field>
+        <field name="view_mode">form</field><field name="target">new</field>
+    </record>
+    <menuitem id="menu_payroll_backup" name="Backup and Restore" parent="menu_tt_payroll_configuration"
+              action="action_payroll_backup" groups="base.group_system" sequence="98"/>
+</odoo>

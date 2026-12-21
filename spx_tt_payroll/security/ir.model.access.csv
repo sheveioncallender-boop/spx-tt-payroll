@@ -56,3 +56,4 @@ access_tt_attendance_note_wizard_officer,Payroll attendance note wizard officer,
 access_employee_decision_officer,Employee payroll decision,model_spx_tt_payroll_employee_decision,spx_tt_payroll.group_tt_payroll_officer,1,1,1,1
 access_tt_setup_guide_admin,Payroll setup administrator,model_spx_tt_payroll_setup_guide,base.group_system,1,1,1,1
 access_tt_removal_admin,Payroll removal administrator,model_spx_tt_payroll_removal,base.group_system,1,1,1,1
+access_tt_payroll_backup_admin,TT Payroll Backup Administrator,model_spx_tt_payroll_backup,base.group_system,1,1,1,1

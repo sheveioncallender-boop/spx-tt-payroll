@@ -1,9 +1,6 @@
 """The removable launcher owns no business records. Retention never copies or replays payroll."""
 import json
-from urllib.parse import urlsplit
 
-from odoo import _
-from odoo.exceptions import ValidationError
 
 CORE = 'spx_tt_payroll'
 APP = 'spx_tt_payroll_app'
@@ -19,19 +16,6 @@ SURFACES = (
     BRIDGE + '.finance_setup_menu',
     BRIDGE + '.move_payroll_origin_form',
 )
-
-
-def validate_backup_portal(url):
-    if not url:
-        return
-    try:
-        parts = urlsplit(url)
-        valid = (parts.scheme == 'https' and parts.hostname and parts.username is None
-                 and parts.password is None and '\\' not in url and not any(ch.isspace() for ch in url))
-    except ValueError:
-        valid = False
-    if not valid:
-        raise ValidationError(_('Enter an HTTPS link to the hosting backup page without credentials.'))
 
 
 def hide_workspace(env):

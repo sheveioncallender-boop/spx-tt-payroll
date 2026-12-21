@@ -1,10 +1,11 @@
 """Odoo shell checks. The runner only supplies two isolated CI database names."""
 import json
+import base64
+from pathlib import Path
 import os
 
 from odoo import Command
 from odoo.exceptions import UserError
-from odoo.tools import config
 
 stage = os.environ['TT_STAGE']
 assert env.cr.dbname in ('tt_lifecycle_source', 'tt_lifecycle_clone')
@@ -85,14 +86,6 @@ if stage == 'seed':
     assert all(state(name) == 'installed' for name in (core, app, bridge))
     employee = setup()
     removal = env['spx.tt.payroll.removal'].with_user(admin)
-    assert removal.create({}).backup_method == ('odoo' if config['list_db'] else 'manual')
-    settings = env['res.config.settings'].new({'tt_backup_portal_url': 'http://example.invalid'})
-    blocked(settings._check_backup_portal_url, 'HTTPS')
-    portal = 'https://example.invalid/qa/backups'
-    params.set_param(core + '.backup_portal_url', portal)
-    backup = removal.create({})
-    assert backup.backup_method == 'hosting'
-    assert backup.action_open_hosting_backups() == {'type': 'ir.actions.act_url', 'url': portal, 'target': 'new'}
     run = env['spx.tt.payroll.run'].with_context(skip_tt_payroll_auto_load=True).create({
         'company_id': company.id, 'pay_frequency_id': employee.tt_pay_frequency_id.id,
         'date_start': '2026-01-01', 'date_end': '2026-01-31', 'payment_date': '2026-01-31'})
@@ -118,6 +111,44 @@ if stage == 'seed':
         'net': line.net_pay, 'gross': line.gross_pay, 'summary': line._payslip_summary_values(),
         'doc': doc.id, 'native': native.id, 'message': msg.id, 'favorite': favorite.id, 'export': export.id}))
     env.cr.commit()
+elif stage in ('archive', 'recover'):
+    from odoo.addons.spx_tt_payroll.payroll_archive import PayrollArchive
+    from odoo.addons.spx_tt_payroll import backup_file
+    wizard = env['spx.tt.payroll.backup'].with_user(admin)
+    location = Path('/var/lib/odoo/standalone.ttpay')
+    phrase = 'Disposable fixture password'
+    if stage == 'archive':
+        output = wizard.create({'password': phrase})
+        output.action_create_file()
+        assert output.stage == 'download' and output.filename.endswith('.ttpay') and not output.password
+        raw = base64.b64decode(output.with_context(bin_size=False).file)
+        assert raw.startswith(backup_file.MAGIC) and b'private-payroll-proof' not in raw
+        location.write_bytes(raw)
+    raw = location.read_bytes()
+    upload = wizard.create({'mode': 'restore', 'password': 'incorrect password', 'file': base64.b64encode(raw)})
+    blocked(upload.action_check_file, 'password')
+    archive = PayrollArchive(wizard.env)
+    blocked(lambda: backup_file.unpack(raw, phrase, 'different-database-secret'), 'another Odoo database')
+    blocked(lambda: archive.inspect(raw[:-10], phrase), 'damaged')
+    upload.password = phrase
+    upload.action_check_file()
+    expect = json.loads(params.get_param(key))
+    if stage == 'archive':
+        assert upload.stage == 'same'
+        run = env['spx.tt.payroll.run'].browse(expect['run'])
+        run.message_post(body='Temporary changed history')
+        blocked(lambda: archive.status(archive.inspect(raw, phrase)), 'already contains payroll')
+        env.cr.rollback()
+    else:
+        assert upload.stage == 'ready' and 'Payroll runs: 1' in upload.summary
+        journal_count = env['account.move'].search_count([])
+        env['hr.employee'].browse(expect['employee']).work_phone = 'keep-native-change'
+        upload.action_restore()
+        assert upload.stage == 'done' and not upload.file and not upload.password
+        assert env['hr.employee'].browse(expect['employee']).work_phone == 'keep-native-change'
+        assert env['account.move'].search_count([]) == journal_count
+        assert archive.restore(raw, phrase) is False
+        env.cr.commit()
 elif stage in ('keep', 'erase'):
     menu = modules.search([('name', '=', app)]).with_user(admin).button_uninstall_wizard()
     assert menu['res_model'] == 'spx.tt.payroll.removal'
@@ -153,7 +184,6 @@ else:
     else:
         archived = stage == 'hidden'
         assert state(app) == ('uninstalled' if archived else 'installed')
-        assert params.get_param(core + '.backup_portal_url') == 'https://example.invalid/qa/backups'
         assert env.ref(root).active != archived
         assert env.ref(bridge + '.finance_setup_menu').active != archived
         line = env['spx.tt.payroll.run.employee'].browse(data['line'])
@@ -171,6 +201,8 @@ else:
             env.cr.commit()
         elif stage == 'restored':
             assert employee.work_phone != 'changed-after-backup'
+        elif stage == 'recovered':
+            assert employee.work_phone == 'keep-native-change'
         elif stage == 'reopened':
             assert employee.work_phone == 'changed-after-backup'
         else:

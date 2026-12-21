@@ -45,7 +45,7 @@
                     <div invisible="stage != 'review'"><h3>Review before the first payroll</h3>
                         <group><group><field name="first_pay_date" readonly="1"/><field name="frequency_id" readonly="1"/></group>
                         <group><field name="roster"/><field name="opening_basis" readonly="1"/></group></group>
-                        <p>Finish Setup opens your payroll dashboard. Back up the database before the first production run.</p>
+                        <p>Finish Setup opens your payroll dashboard. Create a payroll backup file before the first production run.</p>
                     </div>
                     <div class="alert alert-warning" role="status" invisible="not issues"><field name="issues" nolabel="1" readonly="1"/></div>
                 </sheet>
@@ -61,20 +61,10 @@
     <record id="removal_form" model="ir.ui.view">
         <field name="name">spx.tt.payroll.removal.form</field><field name="model">spx.tt.payroll.removal</field>
         <field name="arch" type="xml">
-            <form string="Payroll Backup and Removal">
+            <form string="Remove TT Payroll">
                 <group><field name="database"/></group>
-                <h4>Back up or restore</h4>
-                <field name="backup_method" invisible="1"/>
-                <p>Each full database backup includes payroll, Accounting and documents. Restore into a separate database or instance to review an earlier payroll.</p>
-                <div invisible="backup_method != 'hosting'">
-                    <p>Use your hosting account to create a backup or choose a restore point for this instance.</p>
-                    <button name="action_open_hosting_backups" type="object" string="Open Hosting Backups" class="btn-secondary" icon="fa-external-link"/>
-                </div>
-                <div invisible="backup_method != 'odoo'">
-                    <p>Choose Backup and select ZIP with filestore. To recover, use Restore Database with an unused database name and the same Odoo release and add-ons.</p>
-                    <a href="/web/database/manager" target="_blank" rel="noopener noreferrer" role="button" class="btn btn-secondary">Open Database Manager</a>
-                </div>
-                <p invisible="backup_method != 'manual'">This host manages database backups. Open your hosting control panel to back up or restore this instance. Add its backup page under TT Payroll Settings for direct access here.</p>
+                <p>Save a payroll file before removing payroll.</p>
+                <button name="%(action_payroll_backup)d" type="action" string="Back Up or Restore Payroll" class="btn-secondary"/>
                 <separator string="Remove TT Payroll"/>
                 <group><field name="mode" widget="radio"/></group>
                 <p invisible="mode != 'keep'">The workspace is removed. TT Payroll Records keeps payroll history, attachments, configuration and Accounting links in this database. Activate Trinidad &amp; Tobago Payroll in Apps to reopen it.</p>
@@ -87,9 +77,9 @@
         </field>
     </record>
     <record id="action_payroll_removal" model="ir.actions.act_window">
-        <field name="name">Payroll Backup and Removal</field><field name="res_model">spx.tt.payroll.removal</field>
+        <field name="name">Remove TT Payroll</field><field name="res_model">spx.tt.payroll.removal</field>
         <field name="view_mode">form</field><field name="target">new</field>
     </record>
-    <menuitem id="menu_payroll_removal" name="Backup and Removal" parent="menu_tt_payroll_configuration"
+    <menuitem id="menu_payroll_removal" name="Remove Payroll" parent="menu_tt_payroll_configuration"
         action="action_payroll_removal" groups="base.group_system" sequence="99"/>
 </odoo>

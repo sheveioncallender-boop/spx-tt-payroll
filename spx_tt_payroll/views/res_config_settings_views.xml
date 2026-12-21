@@ -73,10 +73,6 @@
                         <setting string="NIB Service Centre" help="Service centre code used on NI184, up to six letters or digits." company_dependent="1"><field name="tt_nis_service_centre"/></setting>
                     </block>
                     <block title="Quick Access" name="tt_payroll_quick_access_settings">
-                        <setting string="Hosting backup page" groups="base.group_system"
-                                 help="Link to this instance’s backup and restore page. Payroll administrators open it from Backup and Removal.">
-                            <field name="tt_backup_portal_url" placeholder="https://..."/>
-                        </setting>
                         <setting id="tt_payroll_dashboard_access_setting"
                                  string="Payroll Dashboard"
                                  help="Open the TT Payroll dashboard to review payroll runs, alerts, statutory totals, and payslips.">

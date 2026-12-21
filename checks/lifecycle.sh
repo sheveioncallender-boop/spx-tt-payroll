@@ -27,8 +27,11 @@ install "$source_db" spx_tt_payroll_app
 check reopened "$source_db"
 db load "$clone_db" /var/lib/odoo/lifecycle.zip
 check restored "$clone_db"
+check archive "$clone_db"
 check erase "$clone_db"
 check erased "$clone_db"
 install "$clone_db" spx_tt_payroll_app
 check clean_install "$clone_db"
+check recover "$clone_db"
+check recovered "$clone_db"
 check reopened "$source_db"
