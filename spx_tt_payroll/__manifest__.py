@@ -46,7 +46,7 @@ Created and developed by Spxcorp Limited.
         "hr_holidays",
         "mail",
     ],
-    "external_dependencies": {"python": ["xlsxwriter", "reportlab"]},
+    "external_dependencies": {"python": ["xlsxwriter", "reportlab", "cryptography"]},
     "data": [
         "security/payroll_security.xml",
         "security/ir.model.access.csv",

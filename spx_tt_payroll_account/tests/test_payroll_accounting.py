@@ -105,6 +105,29 @@ class TestPayrollAccounting(AccountTestInvoicingCommon):
         self.assertAlmostEqual(run.tt_remit_due, 0)
         self.assertEqual(run.tt_payment_count, len(first | last | remittances))
 
+    def test_payroll_backup_checks_reconciled_wages(self):
+        from odoo.addons.spx_tt_payroll.payroll_archive import PayrollArchive
+        run, employee = self.full_pay()
+        run.action_approve()
+        run.tt_entry_ids.action_post()
+        payment = self.register(run.action_tt_pay_wages())
+        stmt = self.match_bank(payment)
+        companies = self.env['res.company'].sudo().with_context(active_test=False).search([])
+        admin = self.env.ref('base.user_admin')
+        admin.sudo().company_ids = [Command.set(companies.ids)]
+        archive = PayrollArchive(self.env(user=admin))
+        password = 'Isolated fixture password'
+        raw = archive.export(password)
+        count = self.env['account.move'].search_count([])
+        self.assertFalse(archive.restore(raw, password))
+        self.assertEqual(self.env['account.move'].search_count([]), count)
+        self.assertTrue(stmt.is_reconciled)
+        self.assertAlmostEqual(run.tt_wages_due, 0)
+        stmt.move_id.line_ids.filtered(lambda line: line.account_id == payment.outstanding_account_id).remove_move_reconcile()
+        self.env.flush_all()
+        with self.assertRaisesRegex(UserError, 'reconciliations have changed'):
+            archive.inspect(raw, password)
+
     def test_rejected_wage_reopens_once_without_disturbing_accepted_payment(self):
         run, employee = self.full_pay()
         run.action_approve()

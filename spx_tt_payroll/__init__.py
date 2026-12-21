@@ -51,6 +51,8 @@ def post_init_hook(env):
 
     from .lifecycle import install_launcher
     install_launcher(env)
+    from .payroll_archive import FRESH, setup_fingerprint
+    env['ir.config_parameter'].sudo().set_param(FRESH, setup_fingerprint(env))
 
 
 def uninstall_hook(env):

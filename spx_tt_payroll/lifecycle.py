@@ -73,3 +73,4 @@ def purge_owned_data(env):
         env['ir.attachment'].sudo().search([('res_model', '=', model), ('res_field', 'in', fields.mapped('name'))]).unlink()
     env['ir.config_parameter'].sudo().set_param(RETAINED, False)
     env['ir.config_parameter'].sudo().set_param(BACKUP_PORTAL, False)
+    env['ir.config_parameter'].sudo().set_param(CORE + '.fresh_payroll_setup', False)

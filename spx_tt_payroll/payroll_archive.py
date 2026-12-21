@@ -13,12 +13,30 @@ from .lifecycle import CORE, BRIDGE
 MODULES = (CORE, BRIDGE)
 SHARED = ('res.company', 'hr.employee', 'account.move', 'account.move.line', 'account.payment')
 SEQUENCES = ('sequence_tt_payroll_employee', 'seq_tt_payroll_run')
+FRESH = CORE + '.fresh_payroll_setup'
 
 
 def ident(name):
     if not re.fullmatch(r'[a-z_][a-z_0-9]*', name):
         raise ValueError('Invalid catalogue identifier')
     return '"' + name + '"'
+
+
+def setup_fingerprint(env):
+    """Distinguish an untouched reinstall from a partially configured payroll."""
+    env.flush_all()
+    digest = hashlib.sha256()
+    for name in ('res.company', 'hr.employee', 'spx.tt.pay.item', 'spx.tt.pay.frequency'):
+        model = env[name]
+        env.cr.execute("""SELECT attname FROM pg_attribute WHERE attrelid=%s::regclass
+            AND attnum>0 AND NOT attisdropped ORDER BY attname""", [model._table])
+        cols = [r[0] for r in env.cr.fetchall() if name.startswith('spx.tt.') or r[0] == 'id'
+                or (r[0].startswith('tt_') and r[0] in model._fields)]
+        env.cr.execute('SELECT ' + ','.join(ident(c) + '::text' for c in cols)
+                       + ' FROM ' + ident(model._table) + ' ORDER BY id')
+        for row in env.cr.fetchall():
+            digest.update(json.dumps(row, separators=(',', ':')).encode())
+    return digest.hexdigest()
 
 
 class PayrollArchive:
@@ -157,8 +175,21 @@ class PayrollArchive:
             UNION SELECT move_id FROM account_bank_statement_line WHERE id=ANY(%s)
             UNION SELECT move_id FROM account_move_line WHERE id=ANY(%s)""", [payments, list(bills), line_ids])
         run_moves.extend(r[0] for r in self.cr.fetchall() if r[0])
-        self.cr.execute('SELECT id FROM account_move WHERE reversed_entry_id=ANY(%s)', [run_moves])
-        run_moves.extend(r[0] for r in self.cr.fetchall())
+        # Follow both ends of bank and liability matches, including reversals.
+        pending = set(run_moves)
+        connected = set()
+        while pending:
+            batch = sorted(pending)
+            connected.update(pending)
+            self.cr.execute("""SELECT id FROM account_move WHERE reversed_entry_id=ANY(%s)
+                UNION SELECT reversed_entry_id FROM account_move WHERE id=ANY(%s)
+                UNION SELECT other.move_id FROM account_move_line src
+                    JOIN account_partial_reconcile p ON p.debit_move_id=src.id OR p.credit_move_id=src.id
+                    JOIN account_move_line other ON other.id=CASE WHEN p.debit_move_id=src.id
+                        THEN p.credit_move_id ELSE p.debit_move_id END
+                    WHERE src.move_id=ANY(%s)""", [batch, batch, batch])
+            pending = {r[0] for r in self.cr.fetchall() if r[0]} - connected
+        run_moves = sorted(connected)
         moves = self._rows('account_move', ['id', 'name', 'company_id', 'date', 'state', 'journal_id'],
                            'id=ANY(%s)', [run_moves])
         lines = self._rows('account_move_line', ['id', 'move_id', 'account_id', 'partner_id', 'debit', 'credit',
@@ -166,8 +197,19 @@ class PayrollArchive:
         ids = [int(r['id']) for r in lines]
         matches = self._rows('account_partial_reconcile', ['id', 'debit_move_id', 'credit_move_id', 'amount',
             'debit_amount_currency', 'credit_amount_currency'], 'debit_move_id=ANY(%s) OR credit_move_id=ANY(%s)', [ids, ids])
-        pay = self._rows('account_payment', ['id', 'state', 'move_id', 'amount', 'partner_id'], 'id=ANY(%s)', [payments])
-        return hashlib.sha256(json.dumps([moves, lines, matches, pay], sort_keys=True).encode()).hexdigest()
+        pay = self._rows('account_payment', ['id', 'state', 'move_id', 'amount', 'partner_id'], 'id=ANY(%s) OR move_id=ANY(%s)', [payments, run_moves])
+        bank = self._rows('account_bank_statement_line', ['id', 'move_id', 'amount', 'payment_ref'],
+                          'move_id=ANY(%s)', [run_moves])
+        # A more recent payroll could otherwise lose its source link during an
+        # erase and be paid again from an older snapshot. Shared journals are
+        # deliberately conservative when someone posts there after the backup.
+        journals = {int(row['journal_id']) for row in tables['spx_tt_payroll_account_setup'] if row.get('journal_id')}
+        origins = {entry['id'] for entry in tables.get('account_move', [])}
+        journals.update(int(row['journal_id']) for row in moves if row['id'] in origins)
+        self.cr.execute("""SELECT id FROM account_move WHERE move_type='entry'
+            AND (journal_id=ANY(%s) OR ref LIKE 'TT/PR/%%') ORDER BY id""", [sorted(journals)])
+        journal_ids = [r[0] for r in self.cr.fetchall()]
+        return hashlib.sha256(json.dumps([moves, lines, matches, pay, bank, journal_ids], sort_keys=True).encode()).hexdigest()
 
     def _metadata_refs(self, tables):
         # Module field, model and action IDs can change during erase/reinstall.
@@ -240,7 +282,7 @@ class PayrollArchive:
             if self._rows(table, list(expected[0]), 'id=ANY(%s)', [ids]) != expected:
                 raise UserError(_('Required shared Odoo records have changed or are missing (%s).', table))
         if self._ledger(tables) != data['ledger']:
-            raise UserError(_('Linked journal entries, payments or reconciliations have changed. Restore stopped to protect Accounting.'))
+            raise UserError(_('Payroll journal activity, linked payments or reconciliations have changed. Restore stopped to protect Accounting.'))
         return data
 
     def _fresh(self, data):
@@ -248,7 +290,8 @@ class PayrollArchive:
         for table in self.owned:
             if any((table, row['id']) not in seeds for row in self._rows(table, ['id'])):
                 return False
-        return all(c.tt_setup_step == 'company' for c in self.companies)
+        baseline = self.env['ir.config_parameter'].get_param(FRESH)
+        return bool(baseline and baseline == setup_fingerprint(self.env))
 
     def status(self, data):
         current = self._read_tables()
@@ -334,4 +377,5 @@ class PayrollArchive:
                 self.env.ref(CORE + '.' + name).write(values)
             if self._read_tables() != tables or self._sequences() != data['sequences'] or self._ledger(tables) != data['ledger']:
                 raise UserError(_('The restored payroll differs from the saved records. Recovery was cancelled.'))
+            self.env['ir.config_parameter'].set_param(FRESH, False)
             return True
