@@ -1,10 +1,19 @@
 from odoo import api, fields, models, _
+from ..lifecycle import BACKUP_PORTAL, validate_backup_portal
 
 
 class ResConfigSettings(models.TransientModel):
     """Expose TT Payroll company defaults in Odoo's main Settings app."""
 
     _inherit = "res.config.settings"
+
+    tt_backup_portal_url = fields.Char(string='Hosting backup page', config_parameter=BACKUP_PORTAL,
+                                      groups='base.group_system')
+
+    @api.constrains('tt_backup_portal_url')
+    def _check_backup_portal_url(self):
+        for settings in self:
+            validate_backup_portal(settings.tt_backup_portal_url)
 
     tt_week_start = fields.Date(related="company_id.tt_week_start", readonly=False)
     tt_fortnight_start = fields.Date(related="company_id.tt_fortnight_start", readonly=False)

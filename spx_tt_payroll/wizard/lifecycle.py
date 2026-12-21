@@ -2,7 +2,8 @@ import re
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.addons.spx_tt_payroll.lifecycle import APP, BRIDGE, CORE, RETAINED
+from odoo.tools import config
+from odoo.addons.spx_tt_payroll.lifecycle import APP, BACKUP_PORTAL, BRIDGE, CORE, RETAINED, validate_backup_portal
 from odoo.addons.spx_tt_payroll.models.td4_return import bir_number
 
 STEPS = [('company', 'Company'), ('schedule', 'Pay schedule'), ('people', 'Employees and YTD'),
@@ -224,6 +225,23 @@ class PayrollRemoval(models.TransientModel):
                             required=True, default='keep', string='Removal option')
     confirmation = fields.Char(string='Type ERASE PAYROLL')
     database = fields.Char(default=lambda self: self.env.cr.dbname, readonly=True)
+    backup_method = fields.Selection([('hosting', 'Hosting backups'), ('odoo', 'Database Manager'),
+                                      ('manual', 'Hosting account')], compute='_compute_backup_method')
+
+    def _compute_backup_method(self):
+        hosted = self.env['ir.config_parameter'].sudo().get_param(BACKUP_PORTAL)
+        for wizard in self:
+            wizard.backup_method = 'hosting' if hosted else ('odoo' if config['list_db'] else 'manual')
+
+    def action_open_hosting_backups(self):
+        self.ensure_one()
+        if not self.env.user.has_group('base.group_system'):
+            raise AccessError(_('Only a Settings administrator can open payroll backup settings.'))
+        url = self.env['ir.config_parameter'].sudo().get_param(BACKUP_PORTAL)
+        if not url:
+            raise UserError(_('Set the hosting backup page under TT Payroll Settings.'))
+        validate_backup_portal(url)
+        return {'type': 'ir.actions.act_url', 'url': url, 'target': 'new'}
 
     def action_remove(self):
         self.ensure_one()

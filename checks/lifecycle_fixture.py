@@ -4,6 +4,7 @@ import os
 
 from odoo import Command
 from odoo.exceptions import UserError
+from odoo.tools import config
 
 stage = os.environ['TT_STAGE']
 assert env.cr.dbname in ('tt_lifecycle_source', 'tt_lifecycle_clone')
@@ -83,6 +84,15 @@ def setup():
 if stage == 'seed':
     assert all(state(name) == 'installed' for name in (core, app, bridge))
     employee = setup()
+    removal = env['spx.tt.payroll.removal'].with_user(admin)
+    assert removal.create({}).backup_method == ('odoo' if config['list_db'] else 'manual')
+    settings = env['res.config.settings'].new({'tt_backup_portal_url': 'http://example.invalid'})
+    blocked(settings._check_backup_portal_url, 'HTTPS')
+    portal = 'https://example.invalid/qa/backups'
+    params.set_param(core + '.backup_portal_url', portal)
+    backup = removal.create({})
+    assert backup.backup_method == 'hosting'
+    assert backup.action_open_hosting_backups() == {'type': 'ir.actions.act_url', 'url': portal, 'target': 'new'}
     run = env['spx.tt.payroll.run'].with_context(skip_tt_payroll_auto_load=True).create({
         'company_id': company.id, 'pay_frequency_id': employee.tt_pay_frequency_id.id,
         'date_start': '2026-01-01', 'date_end': '2026-01-31', 'payment_date': '2026-01-31'})
@@ -130,6 +140,7 @@ else:
     assert sum(move.line_ids.mapped('debit')) == sum(move.line_ids.mapped('credit')) == data['debit'] > 0
     if stage == 'erased':
         assert all(state(name) == 'uninstalled' for name in (core, app, bridge))
+        assert not params.get_param(core + '.backup_portal_url')
         assert 'spx.tt.payroll.run' not in env and 'tt_payroll_run_id' not in move._fields
         env.cr.execute("SELECT to_regclass('spx_tt_payroll_run')")
         assert env.cr.fetchone() == (None,)
@@ -142,6 +153,7 @@ else:
     else:
         archived = stage == 'hidden'
         assert state(app) == ('uninstalled' if archived else 'installed')
+        assert params.get_param(core + '.backup_portal_url') == 'https://example.invalid/qa/backups'
         assert env.ref(root).active != archived
         assert env.ref(bridge + '.finance_setup_menu').active != archived
         line = env['spx.tt.payroll.run.employee'].browse(data['line'])

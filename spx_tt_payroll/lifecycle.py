@@ -1,10 +1,15 @@
 """The removable launcher owns no business records. Retention never copies or replays payroll."""
 import json
+from urllib.parse import urlsplit
+
+from odoo import _
+from odoo.exceptions import ValidationError
 
 CORE = 'spx_tt_payroll'
 APP = 'spx_tt_payroll_app'
 BRIDGE = 'spx_tt_payroll_account'
 RETAINED = CORE + '.retained_workspace'
+BACKUP_PORTAL = CORE + '.backup_portal_url'
 SURFACES = (
     CORE + '.menu_tt_payroll_root',
     CORE + '.res_config_settings_view_form_tt_payroll',
@@ -14,6 +19,19 @@ SURFACES = (
     BRIDGE + '.finance_setup_menu',
     BRIDGE + '.move_payroll_origin_form',
 )
+
+
+def validate_backup_portal(url):
+    if not url:
+        return
+    try:
+        parts = urlsplit(url)
+        valid = (parts.scheme == 'https' and parts.hostname and parts.username is None
+                 and parts.password is None and '\\' not in url and not any(ch.isspace() for ch in url))
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValidationError(_('Enter an HTTPS link to the hosting backup page without credentials.'))
 
 
 def hide_workspace(env):
@@ -70,3 +88,4 @@ def purge_owned_data(env):
     for model, fields in shared.grouped('model').items():
         env['ir.attachment'].sudo().search([('res_model', '=', model), ('res_field', 'in', fields.mapped('name'))]).unlink()
     env['ir.config_parameter'].sudo().set_param(RETAINED, False)
+    env['ir.config_parameter'].sudo().set_param(BACKUP_PORTAL, False)

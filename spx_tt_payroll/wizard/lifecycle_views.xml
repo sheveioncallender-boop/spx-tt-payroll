@@ -64,9 +64,17 @@
             <form string="Payroll Backup and Removal">
                 <group><field name="database"/></group>
                 <h4>Back up or restore</h4>
-                <p>In Odoo Database Manager, choose Backup for this database and select ZIP with filestore. Each download is a separate restore point covering all installed apps, payroll records, documents and Accounting.</p>
-                <p>Choose Restore Database and supply an unused database name. Use the same Odoo release and add-ons. On a managed host with Database Manager disabled, use the host’s backup and restore screen. Keep the downloaded ZIP private.</p>
-                <a href="/web/database/manager" target="_blank" rel="noopener noreferrer" role="button" class="btn btn-secondary">Open Database Manager</a>
+                <field name="backup_method" invisible="1"/>
+                <p>Each full database backup includes payroll, Accounting and documents. Restore into a separate database or instance to review an earlier payroll.</p>
+                <div invisible="backup_method != 'hosting'">
+                    <p>Use your hosting account to create a backup or choose a restore point for this instance.</p>
+                    <button name="action_open_hosting_backups" type="object" string="Open Hosting Backups" class="btn-secondary" icon="fa-external-link"/>
+                </div>
+                <div invisible="backup_method != 'odoo'">
+                    <p>Choose Backup and select ZIP with filestore. To recover, use Restore Database with an unused database name and the same Odoo release and add-ons.</p>
+                    <a href="/web/database/manager" target="_blank" rel="noopener noreferrer" role="button" class="btn btn-secondary">Open Database Manager</a>
+                </div>
+                <p invisible="backup_method != 'manual'">This host manages database backups. Open your hosting control panel to back up or restore this instance. Add its backup page under TT Payroll Settings for direct access here.</p>
                 <separator string="Remove TT Payroll"/>
                 <group><field name="mode" widget="radio"/></group>
                 <p invisible="mode != 'keep'">The workspace is removed. TT Payroll Records keeps payroll history, attachments, configuration and Accounting links in this database. Activate Trinidad &amp; Tobago Payroll in Apps to reopen it.</p>
