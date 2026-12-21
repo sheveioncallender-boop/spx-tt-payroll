@@ -345,6 +345,6 @@
         <field name="name">Payroll Dashboard</field>
         <field name="model_id" ref="model_spx_tt_payroll_dashboard"/>
         <field name="state">code</field>
-        <field name="code">action = model.action_open_dashboard()</field>
+        <field name="code">action = model.action_open_workspace()</field>
     </record>
 </odoo>

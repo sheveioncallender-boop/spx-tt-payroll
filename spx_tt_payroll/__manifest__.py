@@ -1,6 +1,6 @@
 {
-    "name": "Trinidad & Tobago Payroll",
-    "version": "19.0.1.9.39",
+    "name": "TT Payroll Records",
+    "version": "19.0.1.10.0",
     "summary": "Attendance-first Trinidad & Tobago payroll with statutory calculations, employee processing, and professional payslips",
     "description": """
 Trinidad & Tobago Payroll provides a complete, easy-to-use payroll workspace
@@ -77,6 +77,7 @@ Created and developed by Spxcorp Limited.
         "wizard/payroll_reporting_views.xml",
         "views/report_workspace_views.xml",
         "views/payroll_menus.xml",
+        "wizard/lifecycle_views.xml",
         "reports/payroll_reporting_templates.xml",
         "reports/earnings_history_templates.xml",
         "reports/payroll_comparison_templates.xml",
@@ -99,7 +100,8 @@ Created and developed by Spxcorp Limited.
         ],
     },
     "post_init_hook": "post_init_hook",
-    "application": True,
+    "uninstall_hook": "uninstall_hook",
+    "application": False,
     "installable": True,
     "auto_install": False,
 }

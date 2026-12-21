@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <menuitem id="menu_tt_payroll_root"
-              name="TT Payroll"
-              action="action_tt_payroll_dashboard_server"
-              sequence="38"
-              web_icon="spx_tt_payroll,static/description/icon.png"
-              groups="spx_tt_payroll.group_tt_payroll_user"/>
+    <record id="menu_tt_payroll_root" model="ir.ui.menu">
+        <field name="name">TT Payroll</field>
+        <field name="action" ref="action_tt_payroll_dashboard_server"/>
+        <field name="sequence">38</field>
+        <field name="web_icon">spx_tt_payroll,static/description/icon.png</field>
+        <field name="group_ids" eval="[(4, ref('group_tt_payroll_user'))]"/>
+    </record>
 
     <record id="menu_tt_payroll_readiness" model="ir.ui.menu">
         <field name="name">Employee Setup</field>

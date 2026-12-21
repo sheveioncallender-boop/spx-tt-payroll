@@ -1,0 +1,87 @@
+<odoo>
+    <record id="setup_guide_form" model="ir.ui.view">
+        <field name="name">spx.tt.payroll.setup.guide.form</field>
+        <field name="model">spx.tt.payroll.setup.guide</field>
+        <field name="arch" type="xml">
+            <form string="Payroll Setup" create="0" delete="0" duplicate="0">
+                <header>
+                    <button name="action_next" type="object" string="Continue" class="btn-primary" invisible="stage == 'review'"/>
+                    <button name="action_next" type="object" string="Finish Setup" class="btn-primary" invisible="stage != 'review'"/>
+                    <button name="action_back" type="object" string="Back" invisible="stage == 'company'"/>
+                    <field name="stage" widget="statusbar" readonly="1"/>
+                </header>
+                <sheet>
+                    <h1>Payroll Setup</h1>
+                    <group><field name="company_id" options="{'no_open': True}"/></group>
+                    <div invisible="stage != 'company'">
+                        <h3>Company and statutory registration</h3>
+                        <p>Check the legal name, address, phone, country and accounting currency on the company record. Enter the employer registrations used for payroll returns.</p>
+                        <group><group><field name="country_id"/><field name="currency_id"/>
+                            <button name="action_company" type="object" string="Open Company Details" class="btn-link"/></group>
+                            <group><field name="employer_bir"/><field name="employer_paye" placeholder="PYE-12345678"/>
+                                <field name="nis" string="Employer NIS number"/><field name="centre" string="NIB service centre"/></group></group>
+                    </div>
+                    <div invisible="stage != 'schedule'">
+                        <h3>Pay dates and working hours</h3>
+                        <p>Choose the usual frequency and the first payday you intend to process. Enter cycle start dates for weekly and fortnightly employees.</p>
+                        <group><group><field name="frequency_id" string="Default frequency" options="{'no_create': True}"/><field name="first_pay_date"/>
+                            <field name="weekly_start"/><field name="fortnight_start"/></group>
+                            <group><field name="hours_day" string="Normal hours per day"/><field name="hours_week" string="Normal hours per week"/></group></group>
+                    </div>
+                    <div invisible="stage != 'people'">
+                        <h3>Employees, attendance and opening balances</h3>
+                        <p>Open each employee to check their salary or hourly rate, work schedule, pay items, birth date, BIR, NIS and payment method. Use PAYE / TD1 Settings for allowances and earlier payroll. Place anyone outside this payroll on hold or exclude them.</p>
+                        <button name="action_employees" string="Open Payroll Employees" type="object" class="btn-link"/>
+                        <group><group><field name="roster"/><field name="incomplete"/><field name="opening_count"/></group>
+                        <group><field name="opening_basis"/><field name="roster_checked"/></group></group>
+                    </div>
+                    <div invisible="stage != 'accounts'">
+                        <h3>Accounting</h3>
+                        <field name="accounting_installed" invisible="1"/>
+                        <div invisible="not accounting_installed"><p>Set the payroll journal, wage expense, net wages payable, statutory accounts and remittance payees. Check the recovery account for any loan deductions and the bank journal used for settlement.</p>
+                            <button name="action_accounts" string="Open Payroll Accounting" type="object" class="btn-link"/></div>
+                        <p invisible="accounting_installed">This company is using standalone payroll. Installing Odoo Accounting enables the accounting setup. You can revisit this guide then.</p>
+                    </div>
+                    <div invisible="stage != 'review'"><h3>Review before the first payroll</h3>
+                        <group><group><field name="first_pay_date" readonly="1"/><field name="frequency_id" readonly="1"/></group>
+                        <group><field name="roster"/><field name="opening_basis" readonly="1"/></group></group>
+                        <p>Finish Setup opens your payroll dashboard. Back up the database before the first production run.</p>
+                    </div>
+                    <div class="alert alert-warning" invisible="not issues"><field name="issues" nolabel="1" readonly="1"/></div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_payroll_setup_guide" model="ir.actions.server">
+        <field name="name">Payroll Setup</field><field name="model_id" ref="model_spx_tt_payroll_setup_guide"/>
+        <field name="state">code</field><field name="code">action = model.action_open()</field>
+    </record>
+    <menuitem id="menu_payroll_setup_guide" name="Payroll Setup" parent="menu_tt_payroll_configuration"
+              action="action_payroll_setup_guide" groups="base.group_system" sequence="1"/>
+    <record id="removal_form" model="ir.ui.view">
+        <field name="name">spx.tt.payroll.removal.form</field><field name="model">spx.tt.payroll.removal</field>
+        <field name="arch" type="xml">
+            <form string="Payroll Backup and Removal">
+                <group><field name="database"/></group>
+                <h4>Back up or restore</h4>
+                <p>In Odoo Database Manager, choose Backup for this database and select ZIP with filestore. Each download is a separate restore point covering all installed apps, payroll records, documents and Accounting.</p>
+                <p>Choose Restore Database and supply an unused database name. Use the same Odoo release and add-ons. On a managed host with Database Manager disabled, use the host’s backup and restore screen. Keep the downloaded ZIP private.</p>
+                <a href="/web/database/manager" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Open Database Manager</a>
+                <separator string="Remove TT Payroll"/>
+                <group><field name="mode" widget="radio"/></group>
+                <p invisible="mode != 'keep'">The workspace is removed. TT Payroll Records keeps payroll history, attachments, configuration and Accounting links in this database. Activate Trinidad &amp; Tobago Payroll in Apps to reopen it.</p>
+                <div invisible="mode != 'erase'" class="alert alert-danger">Erasing affects every company in this database. It removes payroll runs, payslips, payroll setup, reports, payroll evidence and the Accounting integration. Shared employees, attendances, time off, partners, accounting entries and reconciliations stay in their native apps. Existing external backups remain available.</div>
+                <group invisible="mode != 'erase'"><field name="confirmation" placeholder="ERASE PAYROLL"/></group>
+                <footer><button name="action_remove" type="object" string="Uninstall and Keep Data" class="btn-primary" invisible="mode != 'keep'"/>
+                    <button name="action_remove" type="object" string="Erase Payroll and Uninstall" class="btn-danger" invisible="mode != 'erase'" confirm="Erase payroll data for every company in this database? Recovery requires a backup."/>
+                    <button string="Close" special="cancel"/></footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_payroll_removal" model="ir.actions.act_window">
+        <field name="name">Payroll Backup and Removal</field><field name="res_model">spx.tt.payroll.removal</field>
+        <field name="view_mode">form</field><field name="target">new</field>
+    </record>
+    <menuitem id="menu_payroll_removal" name="Backup and Removal" parent="menu_tt_payroll_configuration"
+        action="action_payroll_removal" groups="base.group_system" sequence="99"/>
+</odoo>

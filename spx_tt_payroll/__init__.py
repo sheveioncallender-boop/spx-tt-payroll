@@ -48,3 +48,11 @@ def post_init_hook(env):
         administrator.sudo().write(
             {"group_ids": [Command.link(payroll_manager.id)]}
         )
+
+    from .lifecycle import install_launcher
+    install_launcher(env)
+
+
+def uninstall_hook(env):
+    from .lifecycle import purge_owned_data
+    purge_owned_data(env)

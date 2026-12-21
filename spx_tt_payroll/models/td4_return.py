@@ -95,8 +95,8 @@ class TD4Return(models.Model):
     employer_address = fields.Text(required=True, default=lambda self: '\n'.join(p for p in (
         self.env.company.street, self.env.company.street2, self.env.company.city,
         self.env.company.state_id.name, self.env.company.zip, self.env.company.country_id.name) if p))
-    employer_bir = fields.Char(string='Employer BIR Number')
-    employer_paye = fields.Char(string='Employer PAYE Number')
+    employer_bir = fields.Char(string='Employer BIR Number', default=lambda self: self.env.company.tt_employer_bir)
+    employer_paye = fields.Char(string='Employer PAYE Number', default=lambda self: self.env.company.tt_employer_paye)
     line_ids = fields.One2many('spx.tt.td4.line', 'return_id', readonly=True, copy=False)
     source_hash = fields.Char(readonly=True, copy=False)
     prepared_by = fields.Many2one('res.users', readonly=True, copy=False)
