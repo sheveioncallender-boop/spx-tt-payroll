@@ -40,6 +40,9 @@ def restore_workspace(env):
 def install_launcher(env):
     # Also support upgrades and integrations which still install the original technical name.
     launcher = env['ir.module.module'].search([('name', '=', APP)], limit=1)
+    if not launcher:
+        env['ir.module.module'].update_list()
+        launcher = env['ir.module.module'].search([('name', '=', APP)], limit=1)
     if launcher.state == 'uninstalled':
         launcher.button_install()
 

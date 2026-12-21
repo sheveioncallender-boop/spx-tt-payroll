@@ -109,3 +109,19 @@ jobs:
             -i spx_tt_payroll_account --test-enable --test-tags /spx_tt_payroll_account \
             --stop-after-init --http-port=8079 2>&1 | tee accounting.log
           grep -Eq '0 failed, 0 error\(s\) of [1-9][0-9]* tests' accounting.log
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U odoo" --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check setup, keep, reinstall, restore an Odoo ZIP and erase a disposable clone
+        run: bash checks/lifecycle.sh

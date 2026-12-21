@@ -2,7 +2,7 @@
 <odoo>
     <record id="menu_tt_payroll_root" model="ir.ui.menu">
         <field name="name">TT Payroll</field>
-        <field name="action" ref="action_tt_payroll_dashboard_server"/>
+        <field name="action" eval="'ir.actions.server,%s' % ref('action_tt_payroll_dashboard_server')"/>
         <field name="sequence">38</field>
         <field name="web_icon">spx_tt_payroll,static/description/icon.png</field>
         <field name="group_ids" eval="[(4, ref('group_tt_payroll_user'))]"/>

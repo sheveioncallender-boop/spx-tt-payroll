@@ -5,7 +5,15 @@ Website: https://www.spxcorp.net
 
 Trinidad & Tobago Payroll provides a complete, easy-to-use attendance-first payroll workspace for companies operating in Trinidad and Tobago. It integrates directly with Odoo Employees, Attendances, Work Schedules, and Time Off; calculates PAYE, Employee NIS, Employer NIS, and Health Surcharge; processes recurring earnings and deductions; and generates modern employee payslips and a live payroll dashboard.
 
-## Current Version
+## Install, set up, back up and remove payroll
+
+Release **19.0.1.10.0** adds a guided setup and a removable payroll workspace. Deploy all three add-on folders together. In Apps, activate **Trinidad & Tobago Payroll**. Open **TT Payroll** as Administrator. The guide walks through the company registrations, pay calendar, employees and opening balances, Accounting and final review. It saves progress per company. A company with existing runs can reopen it from **Configuration → Payroll Setup**.
+
+Open **Configuration → Backup and Removal** for recovery or removal. Download an Odoo database ZIP including the filestore, or use your hosting backup service where database management is restricted. Keep a copy of the matching add-ons release. To recover, restore the chosen backup into an unused database and check payroll and Accounting there. Each backup covers every app at the time it was taken. Restoring into a separate database preserves subsequent changes in the working instance.
+
+**Uninstall and Keep Data** removes the workspace and retains the underlying **TT Payroll Records** module, including existing journal links. Reinstall the workspace in Apps to resume. **Uninstall and Erase Payroll Data** applies database-wide. It requires typing **ERASE PAYROLL** and confirming. It removes payroll-owned records and fields, including payroll attachments. Shared employees, native Accounting entries, reconciliations and external backups have their own lifecycles. After erasure, a fresh install starts setup again.
+
+## Earlier releases
 
 Version **19.0.1.9.16** adds **Attendance-to-Pay Reconciliation** under **TT Payroll → Reporting**.
 Filter by pay date or payroll run to trace saved clocked hours, leave, holidays and adjustments

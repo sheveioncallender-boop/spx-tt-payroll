@@ -1,7 +1,7 @@
 import re
 
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.addons.spx_tt_payroll.lifecycle import APP, BRIDGE, CORE, RETAINED
 from odoo.addons.spx_tt_payroll.models.td4_return import bir_number
 
@@ -76,6 +76,8 @@ class SetupGuide(models.TransientModel):
             missing = [label for value, label in [(c.country_id, _('Country')), (c.street, _('Street')),
                        (c.city, _('City')), (c.phone, _('Company phone')), (self.nis, _('Employer NIS number')),
                        (self.centre, _('NIB service centre'))] if not value]
+            if not c.tt_payroll_enabled:
+                missing.append(_('Enable TT Payroll in company payroll settings.'))
             try:
                 bir_number(self.employer_bir)
             except UserError:
@@ -86,9 +88,10 @@ class SetupGuide(models.TransientModel):
         if stage == 'schedule':
             if not self.frequency_id or self.frequency_id.code == 'OFF_CYCLE' or not self.first_pay_date:
                 return [_('Select a regular pay frequency and first pay date.')]
-            if self.frequency_id.code == 'WEEKLY' and not self.weekly_start:
+            frequencies = set(self._employees().tt_pay_frequency_id.mapped('code')) | {self.frequency_id.code}
+            if 'WEEKLY' in frequencies and not self.weekly_start:
                 return [_('Enter the weekly cycle reference date.')]
-            if self.frequency_id.code == 'FORTNIGHTLY' and not self.fortnight_start:
+            if 'FORTNIGHTLY' in frequencies and not self.fortnight_start:
                 return [_('Enter the fortnightly cycle reference date.')]
         if stage == 'people':
             staff = self._employees()
@@ -110,15 +113,26 @@ class SetupGuide(models.TransientModel):
             return problems
         if stage == 'accounts' and 'spx.tt.payroll.account.setup' in self.env:
             cfg = self.env['spx.tt.payroll.account.setup'].search([('company_id', '=', c.id)], limit=1)
+            tt_currency = self.env.ref('base.TTD')
+            if c.currency_id != tt_currency and self.first_pay_date and not self.env['res.currency.rate'].search_count([
+                    ('currency_id', '=', tt_currency.id), ('name', '<=', self.first_pay_date),
+                    ('company_id', 'in', [False, c.root_id.id])], limit=1):
+                return [_('Enter the dated TTD exchange rate for the first payroll period in Accounting.')]
             if not cfg:
                 return [_('Choose the payroll journal, wage expense and wages payable accounts.')]
-            cfg._check_configuration()
+            try:
+                cfg._check_configuration()
+                cfg.rule_ids._check_mapping()
+            except ValidationError as exc:
+                return [str(exc)]
             required = self.env['spx.tt.pay.item'].browse([self.env.ref(CORE + '.pay_item_' + code).id
                 for code in ('paye', 'employee_nis', 'health_surcharge', 'employer_nis')])
+            recurring = self.env['spx.tt.employee.pay.item'].search([
+                ('employee_id', 'in', self._employees().ids), ('category', 'in', ['deduction', 'employer'])])
+            required |= recurring.pay_item_id
             missing = required - cfg.rule_ids.pay_item_id
             if missing:
                 return [_('Map accounts and payees for: %s') % ', '.join(missing.mapped('name'))]
-            cfg.rule_ids._check_mapping()
         return []
 
     @api.depends('company_id', 'stage', 'first_pay_date', 'opening_basis', 'roster_checked', 'frequency_id',
@@ -160,14 +174,16 @@ class SetupGuide(models.TransientModel):
             self.company_id.tt_setup_step = 'done'
             return self.env['spx.tt.payroll.dashboard'].action_open_dashboard()
         self.stage = stages[index + 1]
-        self.company_id.tt_setup_step = self.stage
+        if self.company_id.tt_setup_step not in ('done', 'existing'):
+            self.company_id.tt_setup_step = self.stage
         return self._form()
 
     def action_back(self):
         self._current()
         stages = [s for s, label in STEPS[:5]]
         self.stage = stages[max(0, stages.index(self.stage) - 1)]
-        self.company_id.tt_setup_step = self.stage
+        if self.company_id.tt_setup_step not in ('done', 'existing'):
+            self.company_id.tt_setup_step = self.stage
         return self._form()
 
     def action_company(self):
