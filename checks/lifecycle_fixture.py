@@ -8,7 +8,7 @@ from odoo import Command
 from odoo.exceptions import UserError
 
 stage = os.environ['TT_STAGE']
-assert env.cr.dbname in ('tt_lifecycle_source', 'tt_lifecycle_clone')
+assert env.cr.dbname in ('tt_lifecycle_source', 'tt_lifecycle_clone', 'tt_lifecycle_empty')
 key = 'qa.lifecycle.checkpoint'
 params = env['ir.config_parameter'].sudo()
 company = env.company
@@ -155,6 +155,20 @@ elif stage in ('archive', 'recover'):
         assert env['account.move'].search_count([]) == journal_count
         assert archive.restore(raw, phrase) is False
         env.cr.commit()
+elif stage == 'read_portable':
+    import io, zipfile
+    assert env.cr.dbname == 'tt_lifecycle_empty'
+    assert env['spx.tt.payroll.run'].search_count([]) == 0
+    wizard = env['spx.tt.payroll.backup'].with_user(admin).create({
+        'mode': 'restore', 'password': 'Disposable fixture password',
+        'file': base64.b64encode(Path('/var/lib/odoo/standalone.ttpay').read_bytes())})
+    wizard.action_check_file()
+    assert wizard.stage == 'portable' and not wizard.password
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(wizard.with_context(bin_size=False).file))) as copy:
+        assert b'9500' in copy.read('payroll-register.csv')
+        assert len(json.loads(copy.read('payroll-records.json'))['tables']['spx_tt_payroll_run']) == 1
+    blocked(wizard.action_restore, 'Check the selected backup')
+    assert env['spx.tt.payroll.run'].search_count([]) == 0
 elif stage in ('keep', 'erase'):
     menu = modules.search([('name', '=', app)]).with_user(admin).button_uninstall_wizard()
     assert menu['res_model'] == 'spx.tt.payroll.removal'

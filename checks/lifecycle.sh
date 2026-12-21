@@ -35,3 +35,5 @@ check clean_install "$clone_db"
 check recover "$clone_db"
 check recovered "$clone_db"
 check reopened "$source_db"
+install tt_lifecycle_empty spx_tt_payroll_app
+check read_portable tt_lifecycle_empty

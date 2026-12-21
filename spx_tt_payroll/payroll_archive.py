@@ -55,6 +55,7 @@ class PayrollArchive:
         self.companies = companies
         self.owned = {}
         self.shared = {}
+        self.shared_fields = {}
         self.links = {}
         self.column_cache = {}
         self.metadata = self.env['ir.model.data']
@@ -72,6 +73,8 @@ class PayrollArchive:
             model = self.env[name]
             if model._table not in self.owned and (name not in SHARED or not fname.startswith('tt_')):
                 continue
+            if name in SHARED:
+                self.shared_fields[fielddef.id] = (name, fname)
             field = model._fields.get(fname)
             if not field or not field.store:
                 continue
@@ -89,7 +92,8 @@ class PayrollArchive:
         self.side_links = {}
         for model, field, parent in [('mail.message', 'attachment_ids', 'mail_message'),
                                      ('mail.followers', 'subtype_ids', 'mail_followers'),
-                                     ('mail.message', 'partner_ids', 'mail_message')]:
+                                     ('mail.message', 'partner_ids', 'mail_message'),
+                                     ('mail.activity', 'attachment_ids', 'mail_activity')]:
             rel = self.env[model]._fields[field]
             self.side_links[rel.relation] = (rel.column1, rel.column2, parent)
         self.versions = {m.name: m.latest_version for m in self.env['ir.module.module'].search([
@@ -144,6 +148,12 @@ class PayrollArchive:
                 where, args = ident(col) + '=ANY(%s)', [[int(r['id']) for r in result[parent]]]
             else:
                 where, args = ident(col) + '=ANY(%s)', [names]
+            if table == 'mail_tracking_value':
+                where += ' OR field_id=ANY(%s)'
+                args.append(list(self.shared_fields))
+            elif table == 'ir_attachment':
+                where += ' OR (res_model,res_field) IN (SELECT model,name FROM ir_model_fields WHERE id=ANY(%s))'
+                args.append(list(self.shared_fields))
             if table == 'mail_activity':
                 # res_model is related; the stored reference is res_model_id.
                 where = 'res_model_id IN (SELECT id FROM ir_model WHERE model=ANY(%s))'
@@ -255,8 +265,6 @@ class PayrollArchive:
 
     def inspect(self, file, password):
         data = backup_file.unpack(file, password, self.origin)
-        if data.get('format') != 1 or data.get('versions') != self.versions:
-            raise UserError(_('Install the matching TT Payroll and Accounting add-on versions before restoring.'))
         return self.check(data)
 
     def check(self, data):
@@ -293,9 +301,19 @@ class PayrollArchive:
         baseline = self.env['ir.config_parameter'].get_param(FRESH)
         return bool(baseline and baseline == setup_fingerprint(self.env))
 
+    def _same(self, current, data):
+        expected = data['tables']
+        # Native employee messages survive erasure. Reinstallation can add
+        # tracking rows to them while applying fresh employee defaults.
+        own_messages = {r['id'] for r in current['mail_message']}
+        saved_tracking = {r['id'] for r in expected['mail_tracking_value']}
+        current['mail_tracking_value'] = [r for r in current['mail_tracking_value']
+            if r['id'] in saved_tracking or r['mail_message_id'] in own_messages]
+        return current == expected and self._sequences() == data['sequences']
+
     def status(self, data):
         current = self._read_tables()
-        if current == data['tables'] and self._sequences() == data['sequences']:
+        if self._same(current, data):
             return 'same'
         if not self._fresh(data):
             raise UserError(_('This installation already contains payroll. Restore into a freshly reinstalled payroll workspace to protect existing history.'))
@@ -375,7 +393,7 @@ class PayrollArchive:
             self.env.invalidate_all(flush=False)
             for name, values in data['sequences'].items():
                 self.env.ref(CORE + '.' + name).write(values)
-            if self._read_tables() != tables or self._sequences() != data['sequences'] or self._ledger(tables) != data['ledger']:
+            if not self._same(self._read_tables(), data) or self._ledger(tables) != data['ledger']:
                 raise UserError(_('The restored payroll differs from the saved records. Recovery was cancelled.'))
             self.env['ir.config_parameter'].set_param(FRESH, False)
             return True
