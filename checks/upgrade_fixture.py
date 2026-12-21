@@ -37,6 +37,8 @@ else:
     values = json.loads(env["ir.config_parameter"].sudo().get_param(key))
     run = env["spx.tt.payroll.run"].browse(values["run"])
     line = env["spx.tt.payroll.run.employee"].browse(values["line"])
+    assert env.company.tt_setup_step == "existing"
+    assert env["ir.module.module"].search([("name", "=", "spx_tt_payroll_app")]).state == "installed"
     assert run.state == "paid"
     assert line.payment_date == run.payment_date
     assert line.gross_pay == values["gross"]

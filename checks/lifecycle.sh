@@ -18,7 +18,7 @@ install() {
 install "$source_db" spx_tt_payroll_app,spx_tt_payroll_account
 check seed "$source_db"
 db() {
-  run odoo db --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo "$@"
+  run /usr/bin/odoo db --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo "$@"
 }
 db dump "$source_db" /var/lib/odoo/lifecycle.zip
 check keep "$source_db"

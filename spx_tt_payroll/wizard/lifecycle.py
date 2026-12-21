@@ -127,8 +127,14 @@ class SetupGuide(models.TransientModel):
                 return [str(exc)]
             required = self.env['spx.tt.pay.item'].browse([self.env.ref(CORE + '.pay_item_' + code).id
                 for code in ('paye', 'employee_nis', 'health_surcharge', 'employer_nis')])
+            staff = self._employees()
+            if len(staff.work_contact_id) != len(staff):
+                return [_('Assign a distinct work contact to each payroll employee for wage payments.')]
+            if staff.filtered(lambda employee: employee.tt_payment_method == 'bank') and not self.env['account.journal'].search_count([
+                    ('company_id', '=', c.id), ('type', '=', 'bank')], limit=1):
+                return [_('Set up the bank journal for employee payments in Accounting.')]
             recurring = self.env['spx.tt.employee.pay.item'].search([
-                ('employee_id', 'in', self._employees().ids), ('category', 'in', ['deduction', 'employer'])])
+                ('employee_id', 'in', staff.ids), ('category', 'in', ['deduction', 'employer'])])
             required |= recurring.pay_item_id
             missing = required - cfg.rule_ids.pay_item_id
             if missing:
@@ -242,6 +248,6 @@ class Module(models.Model):
         return super().button_uninstall_wizard()
 
     def button_uninstall(self):
-        if CORE in self.mapped('name') and self.env.context.get('tt_purge_request') is not PURGE:
+        if self.env.context.get('tt_purge_request') is not PURGE and CORE in (self | self.downstream_dependencies()).mapped('name'):
             raise UserError(_('Choose whether to keep or erase records in TT Payroll → Configuration → Backup and Removal.'))
         return super().button_uninstall()
