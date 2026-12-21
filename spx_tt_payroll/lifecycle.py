@@ -58,6 +58,9 @@ def purge_owned_data(env):
     for model, field in [('mail.activity', 'res_model'), ('mail.followers', 'res_model'),
                          ('mail.message', 'model'), ('ir.attachment', 'res_model')]:
         env[model].sudo().with_context(active_test=False).search([(field, 'in', models)]).unlink()
+    for model, field in [('ir.filters', 'model_id'), ('ir.exports', 'resource'), ('base_import.mapping', 'res_model')]:
+        if model in env:
+            env[model].sudo().with_context(active_test=False).search([(field, 'in', models)]).unlink()
     # Shared employees keep their own documents and chatter. Remove only payroll
     # field attachments and payroll tracking values on these shared records.
     data = env['ir.model.data'].search([('module', 'in', [CORE, BRIDGE]), ('model', '=', 'ir.model.fields')])

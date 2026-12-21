@@ -99,11 +99,13 @@ if stage == 'seed':
         return attachments.create({'name': name, 'raw': name.encode(), 'res_model': record._name, 'res_id': record.id})
     doc = document(run, 'private-payroll-proof')
     native = document(employee, 'native-employee-document')
+    favorite = env['ir.filters'].create({'name': 'QA payroll favorite', 'model_id': run._name, 'domain': '[]'})
+    export = env['ir.exports'].create({'name': 'QA payroll export', 'resource': run._name})
     msg = run.message_post(body='Payroll lifecycle evidence')
     params.set_param(key, json.dumps({'employee': employee.id, 'run': run.id, 'line': line.id,
         'move': move.id, 'lines': move.line_ids.ids, 'debit': sum(move.line_ids.mapped('debit')),
         'net': line.net_pay, 'gross': line.gross_pay, 'summary': line._payslip_summary_values(),
-        'doc': doc.id, 'native': native.id, 'message': msg.id}))
+        'doc': doc.id, 'native': native.id, 'message': msg.id, 'favorite': favorite.id, 'export': export.id}))
     env.cr.commit()
 elif stage in ('keep', 'erase'):
     menu = modules.search([('name', '=', app)]).with_user(admin).button_uninstall_wizard()
@@ -133,6 +135,8 @@ else:
         assert 'tt_monthly_salary' not in employee._fields
         assert not env['ir.attachment'].browse(data['doc']).exists()
         assert not env['mail.message'].browse(data['message']).exists()
+        assert not env['ir.filters'].browse(data['favorite']).exists()
+        assert not env['ir.exports'].browse(data['export']).exists()
         assert not env['ir.model.data'].search_count([('module', 'in', [core, app, bridge])])
     else:
         archived = stage == 'hidden'
@@ -146,6 +150,8 @@ else:
         assert line._payslip_summary_values() == data['summary']
         assert env['ir.attachment'].browse(data['doc']).raw == b'private-payroll-proof'
         assert env['mail.message'].browse(data['message']).exists()
+        assert env['ir.filters'].browse(data['favorite']).exists()
+        assert env['ir.exports'].browse(data['export']).exists()
         assert company.tt_setup_step == 'done'
         if stage == 'hidden':
             employee.work_phone = 'changed-after-backup'

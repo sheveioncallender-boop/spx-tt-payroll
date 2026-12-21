@@ -47,7 +47,7 @@
                         <group><field name="roster"/><field name="opening_basis" readonly="1"/></group></group>
                         <p>Finish Setup opens your payroll dashboard. Back up the database before the first production run.</p>
                     </div>
-                    <div class="alert alert-warning" invisible="not issues"><field name="issues" nolabel="1" readonly="1"/></div>
+                    <div class="alert alert-warning" role="status" invisible="not issues"><field name="issues" nolabel="1" readonly="1"/></div>
                 </sheet>
             </form>
         </field>
@@ -66,11 +66,11 @@
                 <h4>Back up or restore</h4>
                 <p>In Odoo Database Manager, choose Backup for this database and select ZIP with filestore. Each download is a separate restore point covering all installed apps, payroll records, documents and Accounting.</p>
                 <p>Choose Restore Database and supply an unused database name. Use the same Odoo release and add-ons. On a managed host with Database Manager disabled, use the host’s backup and restore screen. Keep the downloaded ZIP private.</p>
-                <a href="/web/database/manager" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Open Database Manager</a>
+                <a href="/web/database/manager" target="_blank" rel="noopener noreferrer" role="button" class="btn btn-secondary">Open Database Manager</a>
                 <separator string="Remove TT Payroll"/>
                 <group><field name="mode" widget="radio"/></group>
                 <p invisible="mode != 'keep'">The workspace is removed. TT Payroll Records keeps payroll history, attachments, configuration and Accounting links in this database. Activate Trinidad &amp; Tobago Payroll in Apps to reopen it.</p>
-                <div invisible="mode != 'erase'" class="alert alert-danger">Erasing affects every company in this database. It removes payroll runs, payslips, payroll setup, reports, payroll evidence and the Accounting integration. Shared employees, attendances, time off, partners, accounting entries and reconciliations stay in their native apps. Existing external backups remain available.</div>
+                <div invisible="mode != 'erase'" class="alert alert-danger" role="alert">Erasing affects every company in this database. It removes payroll runs, payslips, payroll setup, reports, payroll evidence and the Accounting integration. Shared employees, attendances, time off, partners, accounting entries and reconciliations stay in their native apps. Existing external backups remain available.</div>
                 <group invisible="mode != 'erase'"><field name="confirmation" placeholder="ERASE PAYROLL"/></group>
                 <footer><button name="action_remove" type="object" string="Uninstall and Keep Data" class="btn-primary" invisible="mode != 'keep'"/>
                     <button name="action_remove" type="object" string="Erase Payroll and Uninstall" class="btn-danger" invisible="mode != 'erase'" confirm="Erase payroll data for every company in this database? Recovery requires a backup."/>
