@@ -61,6 +61,11 @@ class SetupGuide(models.TransientModel):
     opening_count = fields.Integer(compute='_counts', string='Employee opening balances')
     issues = fields.Text(compute='_counts', string='Still to complete')
 
+    @api.depends_context('lang')
+    def _compute_display_name(self):
+        for guide in self:
+            guide.display_name = _('Payroll Setup')
+
     def _employees(self):
         return self.env['hr.employee'].with_context(active_test=True).search([
             ('company_id', '=', self.company_id.id), ('active', '=', True), ('tt_payroll_status', '=', 'active')])

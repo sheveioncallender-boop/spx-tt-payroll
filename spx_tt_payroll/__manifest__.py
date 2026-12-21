@@ -1,6 +1,6 @@
 {
     "name": "TT Payroll Records",
-    "version": "19.0.1.10.0",
+    "version": "19.0.1.10.1",
     "summary": "Attendance-first Trinidad & Tobago payroll with statutory calculations, employee processing, and professional payslips",
     "description": """
 Trinidad & Tobago Payroll provides a complete, easy-to-use payroll workspace

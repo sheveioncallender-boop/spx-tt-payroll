@@ -37,6 +37,7 @@ def setup():
     assert action['res_model'] == 'spx.tt.payroll.setup.guide'
     guide = env[action['res_model']].with_user(admin).browse(action['res_id'])
     assert guide.stage == 'company'
+    assert guide.display_name == 'Payroll Setup'
     blocked(guide.action_next, 'BIR')
     ttd = env.ref('base.TTD')
     ttd.active = True
