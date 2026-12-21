@@ -103,7 +103,9 @@ class PayrollArchive:
     def _sequences(self):
         result = {}
         for name in SEQUENCES:
-            seq = self.env.ref(CORE + '.' + name)
+            seq = self.env.ref(CORE + '.' + name, raise_if_not_found=False)
+            if not seq:
+                continue
             if seq.use_date_range:
                 raise UserError(_('Year-specific payroll sequence ranges are not supported by this backup version.'))
             result[name] = {k: seq[k] for k in ('number_next_actual', 'number_increment', 'padding', 'prefix', 'suffix')}
@@ -204,6 +206,7 @@ class PayrollArchive:
         tables = self._read_tables()
         data = dict(format=1, created=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
                     companies=self.companies.mapped('name'), versions=self.versions, tables=tables,
+                    people={str(e.id): e.name for e in self.env['hr.employee'].with_context(active_test=False).search([])},
                     seeds=self._seed_ids(), sequences=self._sequences(), ledger=self._ledger(tables),
                     refs=self._metadata_refs(tables), native=self._native_refs(tables))
         return backup_file.pack(data, password, self.origin)
@@ -212,6 +215,11 @@ class PayrollArchive:
         data = backup_file.unpack(file, password, self.origin)
         if data.get('format') != 1 or data.get('versions') != self.versions:
             raise UserError(_('Install the matching TT Payroll and Accounting add-on versions before restoring.'))
+        return self.check(data)
+
+    def check(self, data):
+        if data.get('versions') != self.versions:
+            raise UserError(_('Install the matching payroll release shown in the file before restoring.'))
         tables = data['tables']
         if (set(tables) != set(self.owned) | set(self.shared) | set(self.links) | set(self.side) | set(self.side_links)
                 or data['seeds'] != self._seed_ids()):
@@ -324,6 +332,6 @@ class PayrollArchive:
             self.env.invalidate_all(flush=False)
             for name, values in data['sequences'].items():
                 self.env.ref(CORE + '.' + name).write(values)
-            if self._ledger(tables) != data['ledger']:
-                raise UserError(_('Accounting verification failed. The restore was cancelled.'))
+            if self._read_tables() != tables or self._sequences() != data['sequences'] or self._ledger(tables) != data['ledger']:
+                raise UserError(_('The restored payroll differs from the saved records. Recovery was cancelled.'))
             return True

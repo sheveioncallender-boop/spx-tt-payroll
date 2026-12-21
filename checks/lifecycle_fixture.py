@@ -129,6 +129,12 @@ elif stage in ('archive', 'recover'):
     blocked(upload.action_check_file, 'password')
     archive = PayrollArchive(wizard.env)
     blocked(lambda: backup_file.unpack(raw, phrase, 'different-database-secret'), 'another Odoo database')
+    portable, same = backup_file.open_file(raw, phrase, 'different-database-secret')
+    assert not same
+    import io, zipfile
+    with zipfile.ZipFile(io.BytesIO(upload._recovery_copy(portable))) as copy:
+        assert b'9500' in copy.read('payroll-register.csv')
+        assert len(json.loads(copy.read('payroll-records.json'))['tables']['spx_tt_payroll_run']) == 1
     blocked(lambda: archive.inspect(raw[:-10], phrase), 'damaged')
     upload.password = phrase
     upload.action_check_file()

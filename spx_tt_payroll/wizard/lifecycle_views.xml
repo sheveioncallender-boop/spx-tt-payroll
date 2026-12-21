@@ -15,6 +15,7 @@
                     <group><field name="company_id" options="{'no_open': True}"/></group>
                     <div invisible="stage != 'company'">
                         <h3>Company and statutory registration</h3>
+                        <button name="%(action_payroll_backup)d" type="action" string="Restore an Existing Payroll File" class="btn-link" context="{'default_mode': 'restore'}"/>
                         <p>Check the legal name, address, phone, country and accounting currency on the company record. Enter the employer registrations used for payroll returns.</p>
                         <group><group><field name="country_id"/><field name="currency_id"/>
                             <button name="action_company" type="object" string="Open Company Details" class="btn-link"/></group>

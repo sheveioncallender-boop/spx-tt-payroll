@@ -14,7 +14,7 @@
                     <p>Save one encrypted file for all payroll companies. Keep the file and its password somewhere you can access after uninstalling payroll.</p>
                 </div>
                 <div invisible="stage != 'start' or mode != 'restore'">
-                    <p>Choose a saved file from this Odoo database. Restore requires the matching payroll release and the original shared employees and Accounting records.</p>
+                    <p>Choose a saved .ttpay file. Restore into the original Odoo records, or open a readable recovery copy on another installation.</p>
                 </div>
                 <group invisible="stage != 'start'">
                     <field name="file" filename="filename" invisible="mode != 'restore'" options="{'accepted_file_extensions': '.ttpay'}"/>
@@ -24,8 +24,12 @@
                     <p>Your file is ready. Select the filename to download it before closing this window. You will need your backup password to restore it.</p>
                     <field name="file" filename="filename" readonly="1"/>
                 </div>
-                <div invisible="stage not in ['ready','same','done']">
+                <div invisible="stage not in ['ready','same','done','portable']">
                     <field name="summary" nolabel="1" readonly="1"/>
+                    <div invisible="stage != 'portable'">
+                        <p>This file belongs to another Odoo database. Download the readable recovery copy for the payroll register and saved records. The downloaded ZIP contains private payroll data in unencrypted form. To resume live payroll, use the database containing the original employees and books.</p>
+                        <field name="file" filename="filename" readonly="1"/>
+                    </div>
                     <p invisible="stage != 'ready'">Payroll and Accounting checks passed. Restore will load the saved payroll records and reconnect them to the existing Odoo records.</p>
                     <p invisible="stage != 'same'">This payroll already matches the file. Your records are up to date.</p>
                     <p invisible="stage != 'done'">Payroll has been restored. You can open the payroll dashboard.</p>
